@@ -1,0 +1,97 @@
+// 캐릭터 고정 정보와 새 게임을 시작할 때 복사할 초기 상태.
+// 진행 중인 상태는 이 파일을 수정하지 않고 saves/에 저장한다.
+// 사망해도 캐릭터를 삭제하지 않으며, 공통 사망 함수에서 status와 death를 갱신한다.
+
+[
+  {
+    // 사건의 대상 및 세이브에서 참조하는 고유 ID.
+    "id": "Eden",
+    "name": "이든",
+    // 인물 유형을 표시하는 설정. 능력치는 abilities에서 별도로 정의한다.
+    "archetype": "아저씨",
+    "description": "주변을 살피고 필요한 물자를 찾아오는 데 익숙한 아저씨.",
+    // 힘(strength)·지능(intelligence)·민첩(agility). 범위는 각각 0~5.
+    "abilities": {
+      "strength": 2,
+      "intelligence": 1,
+      "agility": 4
+    },
+    // 새 게임 상태를 만들 때 깊은 복사한다. id와 함께 세이브에 저장한다.
+    "initial_state": {
+      // alive 또는 dead. 부상과 질병은 별도 배열로 관리한다.
+      "status": "alive",
+      // 체력: 높을수록 건강하다. 0이 되면 공통 사망 처리를 호출한다.
+      "health": 100,
+      // 허기: 높을수록 위험하다. 범위는 0~100.
+      "hunger": 20,
+      // 갈증: 높을수록 위험하다. 범위는 0~100.
+      "thirst": 20,
+      // 부상 ID 목록. 구체적인 부상 종류와 효과는 추후 정의한다.
+      "injuries": [],
+      // 질병 ID 목록. 구체적인 질병 종류와 효과는 추후 정의한다.
+      "illnesses": [],
+      // 생존 시 null, 사망 시 { day, cause, event_id }를 저장한다.
+      "death": null
+    }
+  },
+  {
+    "id": "Oliver",
+    "name": "올리버",
+    "archetype": "청년",
+    "description": "응급 처치 경험이 있어 동료의 건강을 살필 수 있는 청년.",
+    "abilities": {
+      "strength": 1,
+      "intelligence": 4,
+      "agility": 2
+    },
+    "initial_state": {
+      "status": "alive",
+      "health": 90,
+      "hunger": 15,
+      "thirst": 25,
+      "injuries": [],
+      "illnesses": [],
+      "death": null
+    }
+  },
+  {
+    "id": "Emma",
+    "name": "엠마",
+    "archetype": "할머니",
+    "description": "장비와 시설을 고치는 데 익숙한 할머니.",
+    "abilities": {
+      "strength": 4,
+      "intelligence": 1,
+      "agility": 2
+    },
+    "initial_state": {
+      "status": "alive",
+      "health": 100,
+      "hunger": 25,
+      "thirst": 20,
+      "injuries": [],
+      "illnesses": [],
+      "death": null
+    }
+  },
+  {
+    "id": "Elena",
+    "name": "엘레나",
+    "archetype": "여성",
+    "description": "응급 처치 경험이 있어 동료의 건강을 살필 수 있는 여성.",
+    "abilities": {
+      "strength": 1,
+      "intelligence": 4,
+      "agility": 2
+    },
+    "initial_state": {
+      "status": "alive",
+      "health": 90,
+      "hunger": 15,
+      "thirst": 25,
+      "injuries": [],
+      "illnesses": [],
+      "death": null
+    }
+  }
+]

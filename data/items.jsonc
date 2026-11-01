@@ -1,0 +1,65 @@
+// 물자 정의. 세이브 inventory는 이 파일의 id를 키로 사용한다.
+// 물자 사용: 살아 있는 대상 확인 → 수량 확인 → 소모품 1개 차감 → effects 적용.
+// change_item으로 수량만 바꿀 때는 물자 사용 효과를 자동 실행하지 않는다.
+// 장비와 재료는 직접 사용 효과 없이 사건의 requires에서 참조할 수 있다.
+
+[
+  {
+    // 다른 데이터와 세이브에서 참조하는 고유 ID. 표시 이름과 별개로 유지한다.
+    "id": "water",
+    "name": "생수",
+    "description": "갈증을 줄여 주는 식수 한 병.",
+    // 인벤토리에 보유할 수 있는 이 물자의 최대 수량.
+    "max_stack": 20,
+    // true이면 직접 사용할 때 1개 소비한다.
+    "consumable": true,
+    // user는 물자를 사용하는 생존자. 수치 적용 후 0~100으로 제한한다.
+    "effects": [
+      { "type": "change_stat", "target": "user", "stat": "thirst", "amount": -30 }
+    ]
+  },
+  {
+    "id": "food",
+    "name": "통조림",
+    "description": "오래 보관할 수 있는 한 끼 분량의 식량.",
+    "max_stack": 20,
+    "consumable": true,
+    "effects": [
+      { "type": "change_stat", "target": "user", "stat": "hunger", "amount": -30 }
+    ]
+  },
+  {
+    "id": "medkit",
+    "name": "구급상자",
+    "description": "생존자의 체력을 회복하는 일회용 의료 물자.",
+    "max_stack": 5,
+    "consumable": true,
+    "effects": [
+      { "type": "change_stat", "target": "user", "stat": "health", "amount": 30 }
+    ]
+  },
+  {
+    "id": "flashlight",
+    "name": "손전등",
+    "description": "어두운 장소를 조사할 때 필요한 장비.",
+    "max_stack": 2,
+    "consumable": false,
+    "effects": []
+  },
+  {
+    "id": "radio",
+    "name": "라디오",
+    "description": "외부 소식을 듣거나 신호를 확인할 때 필요한 장비.",
+    "max_stack": 1,
+    "consumable": false,
+    "effects": []
+  },
+  {
+    "id": "scrap",
+    "name": "고철",
+    "description": "수리나 거래에 사용할 수 있는 재료.",
+    "max_stack": 30,
+    "consumable": false,
+    "effects": []
+  }
+]

@@ -1,0 +1,49 @@
+// 장소별 물자 추첨 표. id는 탐사 장소를 선택할 때 참조하는 고유 ID다.
+// 모든 min/max 범위는 양 끝을 포함하며, 범위 안의 정수를 균등하게 뽑는다.
+// rolls로 추첨 횟수 결정 → entries의 weight로 물자 선택 → quantity로 수량 결정.
+// weight는 상대 가중치다. 후보 가중치 합이 100일 필요는 없다.
+// allow_duplicates=false이면 뽑은 항목을 후보에서 제외하며 후보 소진 시 종료한다.
+// 획득 수량은 items.jsonc의 max_stack까지 반영하고 초과분은 버린 뒤 기록한다.
+
+[
+  {
+    // 탐사 장소의 고유 ID.
+    "id": "abandoned_house",
+    "name": "버려진 주택",
+    // 이 장소에서 물자를 뽑는 횟수 범위.
+    "rolls": { "min": 1, "max": 3 },
+    // true이면 같은 물자가 여러 번 나올 수 있다.
+    "allow_duplicates": true,
+    // item_id는 items.jsonc를 참조한다. quantity는 선택 1회당 획득 수량 범위.
+    "entries": [
+      { "item_id": "water", "weight": 35, "quantity": { "min": 1, "max": 2 } },
+      { "item_id": "food", "weight": 30, "quantity": { "min": 1, "max": 2 } },
+      { "item_id": "scrap", "weight": 20, "quantity": { "min": 1, "max": 3 } },
+      { "item_id": "flashlight", "weight": 10, "quantity": { "min": 1, "max": 1 } },
+      { "item_id": "radio", "weight": 5, "quantity": { "min": 1, "max": 1 } }
+    ]
+  },
+  {
+    "id": "grocery_store",
+    "name": "폐쇄된 식료품점",
+    "rolls": { "min": 2, "max": 4 },
+    "allow_duplicates": true,
+    "entries": [
+      { "item_id": "food", "weight": 50, "quantity": { "min": 1, "max": 3 } },
+      { "item_id": "water", "weight": 40, "quantity": { "min": 1, "max": 3 } },
+      { "item_id": "scrap", "weight": 10, "quantity": { "min": 1, "max": 2 } }
+    ]
+  },
+  {
+    "id": "clinic",
+    "name": "무너진 진료소",
+    "rolls": { "min": 1, "max": 2 },
+    "allow_duplicates": true,
+    "entries": [
+      { "item_id": "medkit", "weight": 55, "quantity": { "min": 1, "max": 2 } },
+      { "item_id": "water", "weight": 25, "quantity": { "min": 1, "max": 2 } },
+      { "item_id": "flashlight", "weight": 10, "quantity": { "min": 1, "max": 1 } },
+      { "item_id": "scrap", "weight": 10, "quantity": { "min": 1, "max": 2 } }
+    ]
+  }
+]
