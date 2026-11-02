@@ -5,6 +5,7 @@ from pathlib import Path
 import pygame
 
 from .audio import Audio
+from .engine import GameEngine
 from .menu_assets import MENU, PORTRAITS, MenuArtwork
 from .state import GameState
 from .storage import ROOT, Content, DataError, SaveStore, atomic_json
@@ -68,6 +69,7 @@ class GameApp:
         self.overlay = None
         self.input_mode = "mouse"
         self.running = True
+        self.engine: GameEngine | None = None
         self.session: GameState | None = None
         self.saved = None
         self.save_error = ""
@@ -229,9 +231,10 @@ class GameApp:
             >>> app.start_game()
         """
         try:
-            session = GameState(self.content)
-            self.store.save(session.snapshot())
-            self.session = session
+            engine = GameEngine(self.content)
+            self.store.save(engine.snapshot())
+            self.engine = engine
+            self.session = engine.state
             self.refresh_save()
             self.open("camp", "save_and_menu")
         except (OSError, ValueError) as error:
@@ -259,8 +262,13 @@ class GameApp:
         elif action == "continue":
             self.refresh_save()
             if self.can_continue:
-                self.session = GameState(self.content, self.saved)
-                self.open("camp", "save_and_menu")
+                try:
+                    engine = GameEngine(self.content, self.saved)
+                    self.engine = engine
+                    self.session = engine.state
+                    self.open("camp", "save_and_menu")
+                except DataError as error:
+                    self.show_error(error)
             elif self.save_error:
                 self.show_error(self.save_error)
         elif action == "settings":

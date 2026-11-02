@@ -21,6 +21,21 @@ class GameStateTests(unittest.TestCase):
         self.assertEqual(GameState(self.content)["inventory"]["water"], 4)
         self.assertEqual(self.content.config["starting_inventory"]["water"], 4)
 
+    def test_replacement_is_atomic_and_detached(self):
+        """Commit validated snapshots without sharing caller-owned nested values."""
+        invalid = self.state.snapshot()
+        invalid["inventory"]["water"] = -1
+        original = self.state.snapshot()
+        with self.assertRaises(DataError):
+            self.state.replace(invalid)
+        self.assertEqual(self.state.snapshot(), original)
+        proposed = self.state.snapshot()
+        proposed["day"] = 2
+        self.state.replace(proposed)
+        proposed["inventory"]["water"] = 0
+        self.assertEqual(self.state["day"], 2)
+        self.assertEqual(self.state["inventory"]["water"], 4)
+
     def test_snapshots_mapping_reads_and_character_queries_are_detached(self):
         """Prevent callers from bypassing mutations through nested read results."""
         before = self.state.snapshot()

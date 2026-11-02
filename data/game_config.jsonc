@@ -1,10 +1,22 @@
-// 새 게임에 사용하는 초기 물자. 물자 ID는 items.jsonc를 참조한다.
-// 이 설정은 메인 메뉴의 새 게임 시작 시에만 적용한다.
+// 초기 물자와 일일 생존 규칙. 물자 ID는 items.jsonc를 참조한다.
+// starting_inventory는 새 게임 초기화에, daily_rules는 엔진의 하루 진행에 적용한다.
 {
   "starting_inventory": {
     "water": 4,
     "food": 4,
     "medkit": 1,
     "flashlight": 1
+  },
+  // 초기 생존 밸런스. 하루 증가 시 생존자에게만 적용하며 수치는 0~100으로 제한한다.
+  "daily_rules": {
+    // 다음 날로 넘어갈 때 증가하는 허기와 갈증.
+    "hunger_increase": 10,
+    "thirst_increase": 15,
+    // 증가 후 수치가 임계값 이상이면 체력 피해를 받는다.
+    "starvation_threshold": 100,
+    "dehydration_threshold": 100,
+    // 두 조건을 모두 만족하면 피해를 합산해 공통 사망 판정을 한 번 수행한다.
+    "starvation_damage": 10,
+    "dehydration_damage": 15
   }
 }

@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .errors import DataError
+from .rules import validate_content
 from .state import create_initial_state, validate_state
 
 # Absolute project root used to resolve bundled content and default saves.
@@ -120,8 +121,8 @@ class Content:
     def __init__(self, directory: Path = ROOT / "data"):
         """Load the content used by the menu and new games.
 
-        Indexes characters and items, then checks starting inventory references and
-        stack limits. Events and loot tables are not loaded here.
+        Indexes characters, items, events, and loot tables, then checks shared
+        references, effect types, weights, initial progress, and daily rules.
 
         Args:
             directory (Path, optional): Directory containing the JSONC content files.
@@ -130,23 +131,16 @@ class Content:
         Raises:
             DataError: Raised for unreadable files, duplicate IDs, or invalid starting
                 inventory.
-            KeyError: Raised when required content fields are missing.
 
         Examples:
             >>> content = Content()
         """
         self.characters = self._index(directory / "characters.jsonc")
         self.items = self._index(directory / "items.jsonc")
+        self.events = self._index(directory / "events.jsonc")
+        self.loot_tables = self._index(directory / "loot_tables.jsonc")
         self.config = load_json(directory / "game_config.jsonc", comments=True)
-        for item_id, quantity in self.config["starting_inventory"].items():
-            if (
-                item_id not in self.items
-                or not isinstance(quantity, int)
-                or quantity < 0
-            ):
-                raise DataError(f"잘못된 시작 물자: {item_id}")
-            if quantity > self.items[item_id]["max_stack"]:
-                raise DataError(f"시작 물자의 최대 보유량 초과: {item_id}")
+        validate_content(self)
 
     @staticmethod
     def _index(path: Path) -> dict:
