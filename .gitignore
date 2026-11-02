@@ -222,3 +222,7 @@ __marimo__/
 AGENTS.md
 CLAUDE.md
 docs/
+dumps/
+
+# 로컬 진행 기록과 사용자 설정
+saves/
