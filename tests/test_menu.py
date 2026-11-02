@@ -1,0 +1,199 @@
+"""SDL 더미 드라이버로 입력·저장·좌표 변환을 확인한다."""
+
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
+
+import pygame
+
+from silent_atoll.app import GameApp
+from silent_atoll.ui import SIZE, logical_position, viewport
+
+
+class MenuTests(unittest.TestCase):
+    def setUp(self):
+        """Create an isolated fixture for each test.
+
+        Registers cleanup for temporary files and Pygame resources.
+
+        Examples:
+            >>> case = MenuTests()
+            >>> case.setUp()
+        """
+        self.directory = TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.app = GameApp(save_dir=Path(self.directory.name), audio=False)
+        self.addCleanup(pygame.quit)
+
+    def key(self, key, mod=0):
+        """Send a keyboard event and rebuild the test frame.
+
+        Keeps button registration synchronized after keyboard navigation.
+
+        Args:
+            key (int): Pygame key code to press.
+            mod (int, optional): Pygame modifier bitmask. Defaults to 0.
+
+        Examples:
+            >>> self.key(pygame.K_ESCAPE)
+        """
+        self.app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=key, mod=mod))
+        self.app.draw()
+
+    def click(self, logical):
+        """Click a logical canvas point through window coordinates.
+
+        Converts through the actual viewport before sending matching left-button press
+        and release events.
+
+        Args:
+            logical (tuple[int, int]): Target position in the artwork coordinate system.
+
+        Examples:
+            >>> self.click((200, 140))
+        """
+        rect = viewport(self.app.screen.get_size())
+        position = (
+            int(rect.x + logical[0] * rect.width / SIZE[0]),
+            int(rect.y + logical[1] * rect.height / SIZE[1]),
+        )
+        for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            self.app.handle_event(pygame.event.Event(kind, pos=position, button=1))
+        self.app.draw()
+
+    def test_continue_disabled_and_skipped_without_save(self):
+        """Verify Continue is disabled and skipped when no save exists.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_continue_disabled_and_skipped_without_save").run()
+        """
+        self.assertFalse(self.app.can_continue)
+        self.assertIsNone(self.app.ui.focus)
+        self.key(pygame.K_DOWN)
+        self.assertEqual(self.app.ui.focus, "new_game")
+        self.key(pygame.K_DOWN)
+        self.assertEqual(self.app.ui.focus, "settings")
+        self.click((200, 230))
+        self.assertIsNone(self.app.overlay)
+
+    def test_clicks_open_settings_and_back(self):
+        """Verify pointer navigation opens settings and Escape returns.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_clicks_open_settings_and_back").run()
+        """
+        self.click((200, 325))
+        self.assertEqual(self.app.overlay, "settings")
+        self.key(pygame.K_ESCAPE)
+        self.assertIsNone(self.app.overlay)
+
+    def test_new_game_save_and_continue(self):
+        """Verify starting, saving, and continuing a real temporary session.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_new_game_save_and_continue").run()
+        """
+        self.click((200, 140))
+        self.assertEqual(self.app.overlay, "new_game")
+        self.key(pygame.K_RETURN)
+        self.assertEqual(self.app.overlay, "camp")
+        self.assertTrue(self.app.store.slot.exists())
+        self.key(pygame.K_ESCAPE)
+        self.assertTrue(self.app.can_continue)
+        self.click((200, 230))
+        self.assertEqual(self.app.overlay, "camp")
+        self.assertEqual(self.app.session["day"], 1)
+
+    def test_existing_save_requires_explicit_overwrite(self):
+        """Verify an existing slot changes only after overwrite confirmation.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_existing_save_requires_explicit_overwrite").run()
+        """
+        state = self.app.content.new_game()
+        state["day"] = 7
+        self.app.store.save(state)
+        self.app.refresh_save()
+        self.app.activate("new_game")
+        self.app.activate("start")
+        self.assertEqual(self.app.overlay, "overwrite")
+        self.assertEqual(self.app.store.load()["day"], 7)
+        self.app.activate("cancel_overwrite")
+        self.assertEqual(self.app.store.load()["day"], 7)
+        self.app.activate("start")
+        self.app.activate("confirm_overwrite")
+        self.assertEqual(self.app.store.load()["day"], 1)
+
+    def test_settings_are_persistent(self):
+        """Verify volume and ambience changes persist to settings.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_settings_are_persistent").run()
+        """
+        self.app.activate("settings")
+        self.key(pygame.K_RIGHT)
+        self.app.activate("ambience")
+        self.assertEqual(self.app.store.settings()["volume"], 0.6)
+        self.assertFalse(self.app.store.settings()["ambience"])
+
+    def test_modal_prevents_background_clicks(self):
+        """Verify modal input regions block background menu clicks.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_modal_prevents_background_clicks").run()
+        """
+        self.app.activate("settings")
+        self.app.draw()
+        self.click((200, 140))
+        self.assertEqual(self.app.overlay, "settings")
+
+    def test_letterbox_and_resize_preserve_hit_regions(self):
+        """Verify resized input mapping rejects letterbox margins.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_letterbox_and_resize_preserve_hit_regions").run()
+        """
+        self.app.handle_event(pygame.event.Event(pygame.VIDEORESIZE, w=900, h=900))
+        self.app.draw()
+        self.assertIsNone(logical_position((450, 10), (900, 900)))
+        self.click((200, 325))
+        self.assertEqual(self.app.overlay, "settings")
+
+    def test_quit_can_be_cancelled(self):
+        """Verify quitting can be cancelled before explicit confirmation.
+
+        Uses an isolated temporary save directory and the shared test fixture.
+
+        Examples:
+            >>> MenuTests("test_quit_can_be_cancelled").run()
+        """
+        self.click((200, 410))
+        self.assertEqual(self.app.overlay, "quit")
+        self.key(pygame.K_ESCAPE)
+        self.assertTrue(self.app.running)
+        self.app.activate("quit")
+        self.app.activate("confirm_quit")
+        self.assertFalse(self.app.running)
+
+
+if __name__ == "__main__":
+    unittest.main()
