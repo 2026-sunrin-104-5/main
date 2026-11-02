@@ -5,29 +5,20 @@ from pathlib import Path
 import pygame
 
 from .audio import Audio
+from .menu_assets import MENU, PORTRAITS, MenuArtwork
 from .storage import ROOT, Content, DataError, SaveStore, atomic_json
 from .ui import (
     GOLD,
     INK,
     LIGHT,
-    MENU,
     MUTED,
     RUST,
-    SIZE,
     UI,
     Button,
     logical_position,
-    menu_skins,
     viewport,
 )
 
-# Portrait crop rectangles keyed by character ID in the original artwork.
-PORTRAITS = {
-    "Eden": (414, 306, 170, 185),
-    "Oliver": (746, 444, 185, 180),
-    "Emma": (996, 469, 166, 180),
-    "Elena": (1124, 432, 180, 185),
-}
 # Shared logical bounds for rendering and interpreting volume-bar clicks.
 VOLUME_BAR = (650, 305, 520, 32)
 
@@ -64,20 +55,14 @@ class GameApp:
         self.screen = pygame.display.set_mode(size, pygame.RESIZABLE)
         pygame.display.set_caption("SILENT ATOLL")
         try:
-            self.background = pygame.image.load(ROOT / "assets" / "image.png").convert()
-            if self.background.get_size() != SIZE:
-                self.background = pygame.transform.smoothscale(self.background, SIZE)
-        except (pygame.error, OSError) as error:
+            artwork = MenuArtwork(ROOT / "assets")
+        except DataError:
             pygame.quit()
-            raise DataError(
-                "assets/image.png 배경 이미지를 찾을 수 없습니다."
-            ) from error
+            raise
+        self.background = artwork.background
         self.ui = UI()
-        self.menu_skins = menu_skins(self.background)
-        self.disabled_continue = self.menu_skins["continue"][1].copy()
-        self.disabled_continue.fill(
-            (145, 145, 145), special_flags=pygame.BLEND_RGB_MULT
-        )
+        self.menu_skins = artwork.skins
+        self.disabled_continue = artwork.unavailable_continue
         self.audio = Audio(enabled=audio)
         self.audio.update(self.settings)
         self.overlay = None
