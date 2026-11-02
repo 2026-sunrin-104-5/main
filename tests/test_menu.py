@@ -14,6 +14,7 @@ import pygame
 
 from silent_atoll.app import GameApp
 from silent_atoll.menu_assets import MENU, MenuArtwork
+from silent_atoll.state import GameState
 from silent_atoll.storage import ROOT, DataError
 from silent_atoll.ui import SIZE, logical_position, viewport
 
@@ -153,6 +154,33 @@ class MenuTests(unittest.TestCase):
         self.app.activate("ambience")
         self.assertEqual(self.app.store.settings()["volume"], 0.6)
         self.assertFalse(self.app.store.settings()["ambience"])
+
+    def test_session_mutations_are_saved_and_restored_through_the_manager(self):
+        """Connect managed progress to the actual start, save, and continue actions."""
+        self.app.activate("new_game")
+        self.app.activate("start")
+        self.assertIsInstance(self.app.session, GameState)
+        self.app.session.change_item("water", -1)
+        self.app.session.kill_character("Eden", "accident")
+        expected = self.app.session.snapshot()
+        self.app.activate("save_and_menu")
+        self.assertEqual(self.app.store.load(), expected)
+        self.app.activate("continue")
+        self.assertIsInstance(self.app.session, GameState)
+        self.assertEqual(self.app.session.snapshot(), expected)
+        self.app.session.change_item("water", -1)
+        self.assertEqual(self.app.saved["inventory"]["water"], 3)
+        self.assertEqual(self.app.session["inventory"]["water"], 2)
+
+    def test_completed_session_disables_continue_after_saving(self):
+        """Persist the final death and prevent continuing a completed session."""
+        self.app.activate("start")
+        for character in self.app.session.living_characters():
+            self.app.session.kill_character(character["id"], "accident")
+        self.app.activate("save_and_menu")
+        self.assertIsNone(self.app.overlay)
+        self.assertFalse(self.app.can_continue)
+        self.assertEqual(self.app.store.load()["game_status"], "game_over")
 
     def test_modal_prevents_background_clicks(self):
         """Verify modal input regions block background menu clicks.
