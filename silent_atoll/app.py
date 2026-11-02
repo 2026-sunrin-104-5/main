@@ -62,7 +62,6 @@ class GameApp:
         self.background = artwork.background
         self.ui = UI()
         self.menu_skins = artwork.skins
-        self.disabled_continue = artwork.unavailable_continue
         self.audio = Audio(enabled=audio)
         self.audio.update(self.settings)
         self.overlay = None
@@ -413,8 +412,8 @@ class GameApp:
     def draw_menu(self):
         """Draw the artwork and register the main menu signs.
 
-        Uses cached sign skins for normal, selected, and disabled states and displays
-        the cached save day or read error.
+        Keeps ordinary and unavailable signs from the background. Only the focused,
+        available sign receives a cached highlight; save metadata remains separate.
 
         Examples:
             >>> app.draw_menu()
@@ -424,11 +423,9 @@ class GameApp:
         for action, polygon in MENU.items():
             enabled = action != "continue" or self.can_continue
             ui.buttons.append(Button(action, polygon, enabled))
-            position, normal, selected = self.menu_skins[action]
-            skin = selected if enabled and ui.focus == action else normal
-            if not enabled:
-                skin = self.disabled_continue
-            ui.canvas.blit(skin, position)
+            if enabled and ui.focus == action:
+                position, selected = self.menu_skins[action]
+                ui.canvas.blit(selected, position)
         if self.can_continue:
             ui.text(f"DAY {self.saved['day']:02d}", (386, 215), 20, GOLD, bold=True)
         elif self.save_error:

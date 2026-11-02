@@ -201,6 +201,7 @@ class MenuTests(unittest.TestCase):
     def test_unavailable_continue_cannot_show_the_selected_sprite(self):
         """Preserve the unavailable appearance and input blocking when no save exists."""
         normal = pygame.image.tobytes(self.app.ui.canvas, "RGB")
+        self.assertEqual(normal, pygame.image.tobytes(self.app.background, "RGB"))
         self.app.ui.focus = "continue"
         self.app.draw()
         self.assertEqual(pygame.image.tobytes(self.app.ui.canvas, "RGB"), normal)
@@ -210,6 +211,37 @@ class MenuTests(unittest.TestCase):
             sum(y for _, y in polygon) / len(polygon),
         )
         self.assertIsNone(self.app.ui.hit(center))
+
+    def test_unfocused_signs_preserve_the_background_with_a_valid_save(self):
+        """Keep every ordinary sign unchanged even when Continue is available."""
+        self.app.store.save(self.app.content.new_game())
+        self.app.refresh_save()
+        self.app.ui.focus = None
+        self.app.draw()
+        for action, polygon in MENU.items():
+            with self.subTest(action=action):
+                xs, ys = zip(*polygon)
+                bounds = pygame.Rect(
+                    min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+                )
+                self.assertEqual(
+                    pygame.image.tobytes(self.app.ui.canvas.subsurface(bounds), "RGB"),
+                    pygame.image.tobytes(self.app.background.subsurface(bounds), "RGB"),
+                )
+
+    def test_background_signs_do_not_require_disabled_sprite_files(self):
+        """Load the menu using only its background and selected button images."""
+        with TemporaryDirectory() as directory:
+            for path in (ROOT / "assets").glob("*.png"):
+                if path.name == "image_background.png" or path.name.endswith(
+                    "_enabled.png"
+                ):
+                    copy2(path, Path(directory) / path.name)
+            artwork = MenuArtwork(Path(directory))
+            self.assertEqual(
+                pygame.image.tobytes(artwork.background, "RGB"),
+                pygame.image.tobytes(self.app.background, "RGB"),
+            )
 
     def test_missing_button_asset_reports_its_filename(self):
         """Report an incomplete replacement asset set instead of using stale artwork."""
