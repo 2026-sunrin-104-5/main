@@ -5,6 +5,7 @@ from pathlib import Path
 import pygame
 
 from .audio import Audio
+from .state import GameState
 from .storage import ROOT, Content, DataError, SaveStore, atomic_json
 from .ui import (
     GOLD,
@@ -83,7 +84,7 @@ class GameApp:
         self.overlay = None
         self.input_mode = "mouse"
         self.running = True
-        self.session = None
+        self.session: GameState | None = None
         self.saved = None
         self.save_error = ""
         self.error_message = ""
@@ -244,9 +245,9 @@ class GameApp:
             >>> app.start_game()
         """
         try:
-            state = self.content.new_game()
-            self.store.save(state)
-            self.session = state
+            session = GameState(self.content)
+            self.store.save(session.snapshot())
+            self.session = session
             self.refresh_save()
             self.open("camp", "save_and_menu")
         except (OSError, ValueError) as error:
@@ -274,7 +275,7 @@ class GameApp:
         elif action == "continue":
             self.refresh_save()
             if self.can_continue:
-                self.session = self.saved
+                self.session = GameState(self.content, self.saved)
                 self.open("camp", "save_and_menu")
             elif self.save_error:
                 self.show_error(self.save_error)
@@ -293,7 +294,9 @@ class GameApp:
             self.open("new_game", "start")
         elif action == "save_and_menu":
             try:
-                self.store.save(self.session)
+                if self.session is None:
+                    raise DataError("저장할 진행 상태가 없습니다.")
+                self.store.save(self.session.snapshot())
                 self.refresh_save()
                 self.open(None, "continue")
             except (OSError, ValueError) as error:

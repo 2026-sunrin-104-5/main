@@ -2,17 +2,15 @@
 
 import json
 import re
-from copy import deepcopy
 from pathlib import Path
+
+from .errors import DataError
+from .state import create_initial_state, validate_state
 
 # Absolute project root used to resolve bundled content and default saves.
 ROOT = Path(__file__).resolve().parent.parent
 # JSONC string-or-comment pattern that preserves quoted comment markers.
 COMMENTS = re.compile(r'("(?:\\.|[^"\\])*")|(/\*[\s\S]*?\*/|//[^\r\n]*)')
-
-
-class DataError(ValueError):
-    """Represent invalid content or saved data."""
 
 
 def unique_object(pairs: list[tuple]) -> dict:
@@ -193,19 +191,7 @@ class Content:
         Examples:
             >>> state = Content().new_game()
         """
-        return {
-            "version": 1,
-            "day": 1,
-            "game_status": "playing",
-            "inventory": deepcopy(self.config["starting_inventory"]),
-            "characters": [
-                {"id": char_id, **deepcopy(char["initial_state"])}
-                for char_id, char in self.characters.items()
-            ],
-            "flags": {},
-            "pending_events": [],
-            "history": [],
-        }
+        return create_initial_state(self)
 
 
 class SaveStore:
@@ -228,8 +214,8 @@ class SaveStore:
     def validate(self, state: dict) -> None:
         """Check the supported structure and consistency of a save.
 
-        Checks version, day, inventory, character identity and vital state, and top-
-        level record containers without mutating the state.
+        Delegates to the runtime state's shared validator, including JSON
+        compatibility and character death metadata, without mutating the state.
 
         Args:
             state (dict): Decoded save state to inspect.
@@ -240,62 +226,7 @@ class SaveStore:
         Examples:
             >>> store.validate(content.new_game())
         """
-        if (
-            not isinstance(state, dict)
-            or type(state.get("version")) is not int
-            or state["version"] != 1
-        ):
-            raise DataError("지원하지 않는 세이브 형식입니다.")
-        if type(state.get("day")) is not int or not 1 <= state["day"] <= 999999:
-            raise DataError("세이브의 날짜가 올바르지 않습니다.")
-        if state.get("game_status") not in ("playing", "game_over"):
-            raise DataError("게임 진행 상태가 올바르지 않습니다.")
-        inventory = state.get("inventory")
-        if not isinstance(inventory, dict):
-            raise DataError("인벤토리 형식이 올바르지 않습니다.")
-        for item_id, quantity in inventory.items():
-            if item_id not in self.content.items or type(quantity) is not int:
-                raise DataError("알 수 없는 물자 또는 수량입니다.")
-            if not 0 <= quantity <= self.content.items[item_id]["max_stack"]:
-                raise DataError("물자 수량이 보유 범위를 벗어났습니다.")
-        characters = state.get("characters")
-        if not isinstance(characters, list) or not characters:
-            raise DataError("생존자 정보가 없습니다.")
-        seen = set()
-        for character in characters:
-            if not isinstance(character, dict):
-                raise DataError("캐릭터 형식이 올바르지 않습니다.")
-            char_id = character.get("id")
-            if (
-                not isinstance(char_id, str)
-                or char_id not in self.content.characters
-                or char_id in seen
-            ):
-                raise DataError("알 수 없거나 중복된 캐릭터입니다.")
-            seen.add(char_id)
-            for stat in ("health", "hunger", "thirst"):
-                if (
-                    type(character.get(stat)) is not int
-                    or not 0 <= character[stat] <= 100
-                ):
-                    raise DataError("캐릭터 상태 수치가 올바르지 않습니다.")
-            status = character.get("status")
-            if status not in ("alive", "dead"):
-                raise DataError("생존 상태가 올바르지 않습니다.")
-            if status == "alive" and (
-                character["health"] == 0 or character.get("death") is not None
-            ):
-                raise DataError("생존자의 사망 정보가 올바르지 않습니다.")
-            if status == "dead" and (
-                character["health"] != 0 or not isinstance(character.get("death"), dict)
-            ):
-                raise DataError("사망 정보가 올바르지 않습니다.")
-        alive = any(char["status"] == "alive" for char in characters)
-        if (state["game_status"] == "playing") != alive:
-            raise DataError("생존자와 게임 종료 상태가 일치하지 않습니다.")
-        for key, kind in (("flags", dict), ("pending_events", list), ("history", list)):
-            if not isinstance(state.get(key), kind):
-                raise DataError(f"{key} 형식이 올바르지 않습니다.")
+        validate_state(self.content, state)
 
     def load(self) -> dict | None:
         """Load and validate the configured save slot.
