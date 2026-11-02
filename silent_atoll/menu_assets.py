@@ -1,4 +1,4 @@
-"""Load separate menu artwork and align sprites with the background signs."""
+"""Keep background signs intact and overlay only the selected menu artwork."""
 
 from pathlib import Path
 
@@ -8,13 +8,13 @@ from .storage import DataError
 from .ui import SIZE
 
 # Native background dimensions used by the authored sign and portrait coordinates.
-ARTWORK_SIZE = (1376, 768)
+ARTWORK_SIZE = (1024, 572)
 # Sign boundaries in native background coordinates, ordered from top-left clockwise.
 SIGN_POLYGONS = {
-    "new_game": [(17, 102), (289, 85), (295, 155), (24, 178)],
-    "continue": [(28, 187), (281, 166), (285, 235), (35, 259)],
-    "settings": [(36, 268), (282, 246), (288, 309), (42, 335)],
-    "quit": [(44, 345), (271, 320), (276, 383), (51, 416)],
+    "new_game": [(12, 79), (215, 66), (218, 116), (18, 136)],
+    "continue": [(22, 146), (209, 128), (213, 178), (27, 197)],
+    "settings": [(26, 210), (210, 191), (212, 236), (30, 255)],
+    "quit": [(33, 271), (201, 246), (205, 287), (38, 311)],
 }
 # Logical hit polygons shared by sprite clipping and mouse input.
 MENU = {
@@ -24,26 +24,26 @@ MENU = {
     ]
     for action, polygon in SIGN_POLYGONS.items()
 }
-# Board-body crops exclude transparent margins and protruding posts in each sprite.
-SPRITE_CROPS = {
-    "new_game": ((61, 83, 386, 122), (36, 40, 615, 182)),
-    "continue": ((13, 70, 379, 124), (23, 41, 601, 182)),
-    "settings": ((36, 24, 386, 122), (24, 35, 618, 182)),
-    "quit": ((42, 52, 387, 127), (47, 21, 603, 183)),
+# Selected board crops exclude transparent margins and protruding posts.
+SELECTED_CROPS = {
+    "new_game": (36, 40, 615, 182),
+    "continue": (23, 41, 601, 182),
+    "settings": (24, 35, 618, 182),
+    "quit": (47, 21, 603, 183),
 }
 # Native arrow centers lie in the clear space to the left of each selected label.
 ARROW_CENTERS = {
-    "new_game": (53, 137),
-    "continue": (60, 216),
-    "settings": (65, 292),
-    "quit": (73, 371),
+    "new_game": (39, 101),
+    "continue": (44, 163),
+    "settings": (48, 224),
+    "quit": (53, 280),
 }
 # Native face crops follow character identities in the replacement background.
 PORTRAIT_CROPS = {
-    "Eden": (260, 275, 200, 140),
-    "Oliver": (960, 325, 185, 130),
-    "Emma": (615, 260, 200, 140),
-    "Elena": (804, 382, 175, 122),
+    "Eden": (194, 205, 149, 104),
+    "Oliver": (714, 242, 138, 97),
+    "Emma": (458, 194, 149, 104),
+    "Elena": (598, 285, 130, 91),
 }
 # Logical portrait crops match the scaled background used by the existing cards.
 PORTRAITS = {
@@ -78,16 +78,16 @@ def _load_image(path: Path) -> pygame.Surface:
 
 
 class MenuArtwork:
-    """Cache authored background and button states without editing source files."""
+    """Cache the background and selected sprites without replacing ordinary signs."""
 
     def __init__(self, directory: Path):
-        """Load all menu images and prepare aligned normal and selected surfaces.
+        """Load the background and prepare one highlight surface per sign.
 
-        The authored disabled files are the ordinary unselected state. Actual
-        unavailability additionally dims Continue and is enforced by input handling.
+        Ordinary and unavailable signs come directly from the background. Standalone
+        disabled sprites are not loaded, and availability is enforced by input handling.
 
         Args:
-            directory (Path): Directory containing the background and eight sprites.
+            directory (Path): Directory containing the background and four highlights.
 
         Raises:
             DataError: If a required asset is missing, corrupt, or too small.
@@ -96,16 +96,12 @@ class MenuArtwork:
             _load_image(directory / "image_background.png"), SIZE
         ).convert()
         self.skins = {
-            action: self._load_skin(directory, action, polygon)
+            action: self._load_highlight(directory, action, polygon)
             for action, polygon in MENU.items()
         }
-        self.unavailable_continue = self.skins["continue"][1].copy()
-        self.unavailable_continue.fill(
-            (145, 145, 145), special_flags=pygame.BLEND_RGB_MULT
-        )
 
-    def _load_skin(self, directory: Path, action: str, polygon: list) -> tuple:
-        """Fit both sprite states into the same sign boundary.
+    def _load_highlight(self, directory: Path, action: str, polygon: list) -> tuple:
+        """Fit a selected sprite into its background sign boundary.
 
         Cropping removes each file's different transparent padding. A shared polygon
         clips the result so highlights cannot cover nearby characters or scenery.
@@ -116,7 +112,7 @@ class MenuArtwork:
             polygon (list): Sign vertices in logical canvas coordinates.
 
         Returns:
-            tuple: Position, normal surface, and selected surface.
+            tuple: Position and selected surface.
 
         Raises:
             DataError: If an asset is unreadable or its authored crop is out of bounds.
@@ -129,17 +125,13 @@ class MenuArtwork:
         pygame.draw.polygon(
             clip, "white", [(x - bounds.x, y - bounds.y) for x, y in polygon]
         )
-        states = []
-        for suffix, crop in zip(
-            ("disabled", "enabled"), SPRITE_CROPS[action], strict=True
-        ):
-            path = directory / f"image_{action}_{suffix}.png"
-            image = _load_image(path)
-            if not image.get_rect().contains(pygame.Rect(crop)):
-                raise DataError(f"assets/{path.name} 이미지 크기가 올바르지 않습니다.")
-            surface = pygame.transform.smoothscale(image.subsurface(crop), bounds.size)
-            surface.blit(clip, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-            states.append(surface)
+        path = directory / f"image_{action}_enabled.png"
+        image = _load_image(path)
+        crop = SELECTED_CROPS[action]
+        if not image.get_rect().contains(pygame.Rect(crop)):
+            raise DataError(f"assets/{path.name} 이미지 크기가 올바르지 않습니다.")
+        surface = pygame.transform.smoothscale(image.subsurface(crop), bounds.size)
+        surface.blit(clip, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
         arrow_x, arrow_y = ARROW_CENTERS[action]
         arrow = [
             (arrow_x - 6, arrow_y - 9),
@@ -147,7 +139,7 @@ class MenuArtwork:
             (arrow_x - 6, arrow_y + 9),
         ]
         pygame.draw.polygon(
-            states[1],
+            surface,
             (30, 29, 20),
             [
                 (
@@ -157,4 +149,4 @@ class MenuArtwork:
                 for x, y in arrow
             ],
         )
-        return bounds.topleft, states[0], states[1]
+        return bounds.topleft, surface
