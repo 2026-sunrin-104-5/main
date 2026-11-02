@@ -3,6 +3,7 @@
 import os
 import unittest
 from pathlib import Path
+from shutil import copy2
 from tempfile import TemporaryDirectory
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -12,7 +13,9 @@ os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 import pygame
 
 from silent_atoll.app import GameApp
+from silent_atoll.menu_assets import MENU, MenuArtwork
 from silent_atoll.state import GameState
+from silent_atoll.storage import ROOT, DataError
 from silent_atoll.ui import SIZE, logical_position, viewport
 
 
@@ -191,6 +194,60 @@ class MenuTests(unittest.TestCase):
         self.app.draw()
         self.click((200, 140))
         self.assertEqual(self.app.overlay, "settings")
+
+    def test_selected_sprites_change_only_their_matching_hit_polygons(self):
+        """Keep hover highlights inside each sign and align them with actual input."""
+        self.app.store.save(self.app.content.new_game())
+        self.app.refresh_save()
+        self.app.ui.focus = None
+        self.app.draw()
+        normal = self.app.ui.canvas.copy()
+        for action, polygon in MENU.items():
+            with self.subTest(action=action):
+                self.app.ui.focus = action
+                self.app.draw()
+                selected = self.app.ui.canvas
+                difference = normal.copy()
+                difference.blit(selected, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+                inverse = selected.copy()
+                inverse.blit(normal, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+                difference.blit(inverse, (0, 0), special_flags=pygame.BLEND_RGB_MAX)
+                difference.set_colorkey((0, 0, 0))
+                changed = pygame.mask.from_surface(difference)
+                self.assertGreater(changed.count(), 0)
+                allowed_surface = pygame.Surface(SIZE, pygame.SRCALPHA)
+                pygame.draw.polygon(allowed_surface, "white", polygon)
+                allowed = pygame.mask.from_surface(allowed_surface)
+                changed.erase(allowed, (0, 0))
+                self.assertEqual(changed.count(), 0)
+                center = (
+                    sum(x for x, _ in polygon) / len(polygon),
+                    sum(y for _, y in polygon) / len(polygon),
+                )
+                self.assertEqual(self.app.ui.hit(center), action)
+
+    def test_unavailable_continue_cannot_show_the_selected_sprite(self):
+        """Preserve the unavailable appearance and input blocking when no save exists."""
+        normal = pygame.image.tobytes(self.app.ui.canvas, "RGB")
+        self.app.ui.focus = "continue"
+        self.app.draw()
+        self.assertEqual(pygame.image.tobytes(self.app.ui.canvas, "RGB"), normal)
+        polygon = MENU["continue"]
+        center = (
+            sum(x for x, _ in polygon) / len(polygon),
+            sum(y for _, y in polygon) / len(polygon),
+        )
+        self.assertIsNone(self.app.ui.hit(center))
+
+    def test_missing_button_asset_reports_its_filename(self):
+        """Report an incomplete replacement asset set instead of using stale artwork."""
+        missing = "image_settings_enabled.png"
+        with TemporaryDirectory() as directory:
+            for path in (ROOT / "assets").glob("*.png"):
+                if path.name != missing:
+                    copy2(path, Path(directory) / path.name)
+            with self.assertRaisesRegex(DataError, missing):
+                MenuArtwork(Path(directory))
 
     def test_letterbox_and_resize_preserve_hit_regions(self):
         """Verify resized input mapping rejects letterbox margins.
