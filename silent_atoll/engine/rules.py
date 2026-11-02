@@ -5,11 +5,11 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from .errors import DataError
+from ..errors import DataError
 from .state import MAX_DAY, MAX_STAT, VITAL_STATS, create_initial_state, validate_json
 
 if TYPE_CHECKING:
-    from .storage import Content
+    from ..storage import Content
 
 # Supported declarative effects; unknown types must never be silently ignored.
 EFFECT_TYPES = {

@@ -4,12 +4,10 @@ from pathlib import Path
 
 import pygame
 
+from ..engine import GameEngine, GameState
+from ..storage import ROOT, Content, DataError, SaveStore, atomic_json
 from .audio import Audio
-from .engine import GameEngine
-from .menu_assets import MENU, PORTRAITS, MenuArtwork
-from .state import GameState
-from .storage import ROOT, Content, DataError, SaveStore, atomic_json
-from .ui import (
+from .drawing import (
     GOLD,
     INK,
     LIGHT,
@@ -20,6 +18,7 @@ from .ui import (
     logical_position,
     viewport,
 )
+from .menu_assets import MENU, PORTRAITS, MenuArtwork
 
 # Shared logical bounds for rendering and interpreting volume-bar clicks.
 VOLUME_BAR = (650, 305, 520, 32)

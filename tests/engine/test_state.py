@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from silent_atoll.state import MAX_DAY, GameState, validate_state
+from silent_atoll.engine.state import MAX_DAY, GameState, validate_state
 from silent_atoll.storage import Content, DataError, SaveStore
 
 

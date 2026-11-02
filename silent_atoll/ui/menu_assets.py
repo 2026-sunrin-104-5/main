@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pygame
 
-from .storage import DataError
-from .ui import SIZE
+from ..storage import DataError
+from .drawing import SIZE
 
 # Native background dimensions used by the authored sign and portrait coordinates.
 ARTWORK_SIZE = (1024, 572)

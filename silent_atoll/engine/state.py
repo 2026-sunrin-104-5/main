@@ -7,10 +7,10 @@ from collections.abc import Iterator, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
-from .errors import DataError
+from ..errors import DataError
 
 if TYPE_CHECKING:
-    from .storage import Content
+    from ..storage import Content
 
 # Save format version shared by new sessions and persisted progress.
 SAVE_VERSION = 1

@@ -12,12 +12,12 @@ os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 
 import pygame
 
-from silent_atoll.app import GameApp
 from silent_atoll.engine import GameEngine
-from silent_atoll.menu_assets import MENU, MenuArtwork
-from silent_atoll.state import GameState
+from silent_atoll.engine.state import GameState
 from silent_atoll.storage import ROOT, DataError
 from silent_atoll.ui import SIZE, logical_position, viewport
+from silent_atoll.ui.app import GameApp
+from silent_atoll.ui.menu_assets import MENU, MenuArtwork
 
 
 class MenuTests(unittest.TestCase):

@@ -11,12 +11,12 @@ from contextlib import contextmanager
 from copy import deepcopy
 from typing import TYPE_CHECKING
 
-from .errors import DataError
+from ..errors import DataError
 from .rules import require_int, require_name, validate_content
 from .state import GameState
 
 if TYPE_CHECKING:
-    from .storage import Content
+    from ..storage import Content
 
 
 class GameEngine:

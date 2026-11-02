@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from silent_atoll.engine import GameEngine
-from silent_atoll.rules import validate_content
+from silent_atoll.engine.rules import validate_content
 from silent_atoll.storage import Content, DataError, SaveStore
 
 
