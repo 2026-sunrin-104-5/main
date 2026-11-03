@@ -308,11 +308,16 @@ class EngineTests(unittest.TestCase):
         table["entries"].append(
             {"item_id": "radio", "weight": 0, "quantity": {"min": 1, "max": 1}}
         )
-        engine = GameEngine(content, rng=random.Random(2))
-        result = engine.collect_loot("grocery_store", "Eden")
+        content.events["exploration_accident"]["weight"] = 0
+        saved = content.new_game()
+        saved["inventory"]["food"] = 19
+        engine = GameEngine(content, saved, rng=random.Random(2))
+        offer = engine.begin_exploration("grocery_store", "Eden")["loot"]
+        self.assertEqual(set(offer["rolled"]), {"food", "water", "scrap"})
+        result = engine.claim_loot({"food": 1})
         self.assertEqual(set(result["rolled"]), {"food", "water", "scrap"})
         self.assertEqual(result["rolled"]["food"], 100)
-        self.assertEqual(result["items"]["food"], 16)
+        self.assertEqual(result["items"]["food"], 1)
         self.assertEqual(engine.state["inventory"]["food"], 20)
         self.assertTrue(
             any(row["type"] == "item_overflow" for row in engine.state["history"])

@@ -12,6 +12,7 @@ from copy import deepcopy
 from typing import TYPE_CHECKING
 
 from ..errors import DataError
+from .exploration import Exploration
 from .rules import require_int, require_name, validate_content
 from .state import GameState
 
@@ -44,11 +45,13 @@ class GameEngine:
         self.content = content
         self.state = GameState(content, saved)
         self.rng = rng if rng is not None else random.Random()
+        self._exploration = Exploration(self)
         snapshot = self.state.snapshot()
         if "rng_state" in snapshot:
             self._restore_random(snapshot["rng_state"])
         snapshot.setdefault("active_event", None)
         snapshot.setdefault("last_daily_event_day", 0)
+        self._exploration.initialize(snapshot)
         snapshot["rng_state"] = self._random_snapshot()
         self._validate_session(snapshot)
         self.state.replace(snapshot)
@@ -133,6 +136,7 @@ class GameEngine:
                 raise DataError("예약 대상 사건이 존재하지 않습니다.")
             require_int(pending.get("execute_day"), 1)
             self._validate_context(pending.get("context"), snapshot)
+        self._exploration.validate(snapshot)
 
     @contextmanager
     def _transaction(self) -> Iterator[GameState]:
@@ -182,6 +186,8 @@ class GameEngine:
             raise DataError("종료된 게임에서는 행동할 수 없습니다.")
         if state.get("active_event") is not None:
             raise DataError("진행 중인 사건을 먼저 선택해 주세요.")
+        if state.get("pending_exploration") is not None:
+            raise DataError("탐사 물자 선택을 먼저 마쳐 주세요.")
 
     def _alive(self, state: GameState, character_id: str) -> dict:
         """Require a living action participant.
@@ -353,6 +359,11 @@ class GameEngine:
             dict | None: Current event view or None when no event is available.
         """
         if state["game_status"] != "playing":
+            if state.get("active_event") is not None:
+                snapshot = state.snapshot()
+                snapshot["active_event"] = None
+                state.replace(snapshot)
+            self._exploration.abort(state, "game_over")
             return None
         active = state.get("active_event")
         if active is not None:
@@ -364,6 +375,9 @@ class GameEngine:
             snapshot["active_event"] = None
             state.replace(snapshot)
             self._record(state, "event_skipped", event_id=active["event_id"])
+            if state.get("pending_exploration") is not None:
+                self._exploration.abort(state, "invalidated")
+                return None
         if trigger == "daily":
             while True:
                 snapshot = state.snapshot()
@@ -423,6 +437,8 @@ class GameEngine:
             raise DataError("예약 사건은 예약 큐에서만 실행할 수 있습니다.")
         bindings = {} if context is None else deepcopy(context)
         self._validate_context(bindings, self.state.snapshot())
+        if self.pending_loot is not None and self.state["game_status"] == "playing":
+            raise DataError("탐사 물자 선택을 먼저 마쳐 주세요.")
         with self._transaction() as state:
             return self._next_event(state, trigger, bindings)
 
@@ -442,7 +458,8 @@ class GameEngine:
                 break
             kind = effect["type"]
             if kind == "change_item":
-                state.change_item(effect["item_id"], effect["amount"])
+                if not self._exploration.defer_reward(state, effect, event_id):
+                    state.change_item(effect["item_id"], effect["amount"])
             elif kind == "set_flag":
                 state.set_flag(effect["key"], effect["value"])
             elif kind == "schedule_event":
@@ -506,6 +523,7 @@ class GameEngine:
             self._apply_effects(state, choice.get("effects", []), context, event["id"])
             index = None
             text = ""
+            outcome = None
             if state["game_status"] == "playing" and self._context_available(
                 state, event, context
             ):
@@ -526,11 +544,13 @@ class GameEngine:
             snapshot = state.snapshot()
             snapshot["active_event"] = None
             state.replace(snapshot)
+            loot = self._exploration.finish_encounter(state, outcome)
             return {
                 "event_id": event["id"],
                 "choice_id": choice_id,
                 "text": text,
                 "game_status": state["game_status"],
+                "loot": loot,
             }
 
     def use_item(self, item_id: str, character_id: str) -> None:
@@ -543,73 +563,132 @@ class GameEngine:
         Raises:
             DataError: If the game phase, target, item, or quantity is invalid.
         """
-        require_name(item_id)
         with self._transaction() as state:
             self._require_free(state)
-            self._alive(state, character_id)
-            item = self.content.items.get(item_id)
-            if (
-                item is None
-                or not item.get("effects")
-                or state["inventory"].get(item_id, 0) < 1
+            self._use_item(state, item_id, character_id)
+
+    def _use_item(self, state: GameState, item_id: str, character_id: str) -> None:
+        """Apply one item use inside an existing action transaction.
+
+        Args:
+            state (GameState): Transaction draft.
+            item_id (str): Item with direct usage effects.
+            character_id (str): Living user.
+
+        Raises:
+            DataError: If the user, item, or available quantity is invalid.
+        """
+        require_name(item_id)
+        self._alive(state, character_id)
+        item = self.content.items.get(item_id)
+        if (
+            item is None
+            or not item.get("effects")
+            or state["inventory"].get(item_id, 0) < 1
+        ):
+            raise DataError("직접 사용할 수 있는 물자가 없습니다.")
+        if item["consumable"]:
+            state.change_item(item_id, -1)
+        self._apply_effects(state, item["effects"], {"user": character_id}, None)
+        self._record(state, "item_used", item_id=item_id, character_id=character_id)
+
+    def ration(self, allocations: dict) -> dict:
+        """Give several survivors their chosen consumables as one atomic action.
+
+        Args:
+            allocations (dict): Character IDs mapped to item IDs and quantities.
+
+        Returns:
+            dict: Applied positive allocations, detached from the input.
+
+        Raises:
+            DataError: If any target, quantity, stock total, or game phase is invalid.
+        """
+        with self._transaction() as state:
+            self._require_free(state)
+            if not isinstance(allocations, dict) or not allocations:
+                raise DataError("배급 계획이 필요합니다.")
+            applied, totals = {}, {}
+            for char_id, items in allocations.items():
+                self._alive(state, char_id)
+                if not isinstance(items, dict) or not items:
+                    raise DataError("생존자별 배급 물자 목록이 필요합니다.")
+                for item_id, quantity in items.items():
+                    require_name(item_id)
+                    require_int(quantity, 0)
+                    item = self.content.items.get(item_id)
+                    if (
+                        item is None
+                        or not item["consumable"]
+                        or not item.get("effects")
+                    ):
+                        raise DataError(
+                            "배급에는 직접 사용할 수 있는 소모품만 지정할 수 있습니다."
+                        )
+                    if quantity:
+                        applied.setdefault(char_id, {})[item_id] = quantity
+                        totals[item_id] = totals.get(item_id, 0) + quantity
+            if not totals or any(
+                quantity > state["inventory"].get(item_id, 0)
+                for item_id, quantity in totals.items()
             ):
-                raise DataError("직접 사용할 수 있는 물자가 없습니다.")
-            if item["consumable"]:
-                state.change_item(item_id, -1)
-            self._apply_effects(state, item["effects"], {"user": character_id}, None)
-            self._record(state, "item_used", item_id=item_id, character_id=character_id)
+                raise DataError("배급 물자가 없거나 총수량이 부족합니다.")
+            for char_id, items in applied.items():
+                for item_id, quantity in items.items():
+                    for _ in range(quantity):
+                        self._use_item(state, item_id, char_id)
+            self._record(state, "rations_given", allocations=applied)
+            return deepcopy(applied)
+
+    @property
+    def pending_loot(self) -> dict | None:
+        """Return a detached carried-loot offer, or None before its selection phase."""
+        return self._exploration.view(self.state)
+
+    def begin_exploration(self, table_id: str, character_id: str) -> dict:
+        """Spend a trip and present an encounter before rolling selectable supplies.
+
+        Args:
+            table_id (str): Known exploration location.
+            character_id (str): Living explorer with an unused daily trip.
+
+        Returns:
+            dict: Current event and pending-loot fields.
+        """
+        return self._exploration.begin(table_id, character_id)
+
+    def claim_loot(self, selection: dict) -> dict:
+        """Choose pending supplies within carrying capacity and inventory limits.
+
+        Args:
+            selection (dict): Found item IDs and nonnegative integer quantities.
+
+        Returns:
+            dict: Rolled, carried, and discarded quantities.
+        """
+        return self._exploration.claim(selection)
+
+    def discard_loot(self) -> None:
+        """Abandon the pending supplies while retaining the spent daily trip."""
+        self._exploration.discard()
 
     def collect_loot(self, table_id: str, character_id: str) -> dict:
-        """Roll a location table and apply capped gains for a living explorer.
+        """Collect a table-only trip using its daily quota and carrying capacity.
 
-        This operation does not initiate an exploration accident or apply a future
-        carrying-capacity formula. Callers can resolve exploration events first.
+        Automatically chooses available supplies in roll order. Use
+        begin_exploration() for encounters and explicit player loot selection.
 
         Args:
             table_id (str): Known loot-table ID.
             character_id (str): Living explorer receiving the supplies.
 
         Returns:
-            dict: Rolled quantities and quantities actually added to inventory.
+            dict: Rolled, carried, and discarded quantities.
 
         Raises:
             DataError: If the phase, explorer, or table is invalid.
         """
-        require_name(table_id)
-        with self._transaction() as state:
-            self._require_free(state)
-            self._alive(state, character_id)
-            if table_id not in self.content.loot_tables:
-                raise DataError("물자 추첨 장소가 존재하지 않습니다.")
-            table = self.content.loot_tables[table_id]
-            entries = deepcopy(table["entries"])
-            rolled, collected = {}, {}
-            for _ in range(
-                self.rng.randint(table["rolls"]["min"], table["rolls"]["max"])
-            ):
-                index = self._weighted(entries)
-                if index is None:
-                    break
-                entry = entries[index]
-                item_id = entry["item_id"]
-                quantity = self.rng.randint(
-                    entry["quantity"]["min"], entry["quantity"]["max"]
-                )
-                previous = state["inventory"].get(item_id, 0)
-                current = state.change_item(item_id, quantity)
-                rolled[item_id] = rolled.get(item_id, 0) + quantity
-                collected[item_id] = collected.get(item_id, 0) + current - previous
-                if not table["allow_duplicates"]:
-                    entries.pop(index)
-            self._record(
-                state,
-                "loot_collected",
-                table_id=table_id,
-                character_id=character_id,
-                rolled=rolled,
-                items=collected,
-            )
-            return {"rolled": rolled, "items": collected}
+        return self._exploration.collect(table_id, character_id)
 
     def advance_day(self) -> dict | None:
         """Advance living survivors using JSONC balance rules, then offer an event.
@@ -626,6 +705,9 @@ class GameEngine:
             if rules is None:
                 raise DataError("일일 생존 규칙이 설정되지 않았습니다.")
             state.advance_day()
+            snapshot = state.snapshot()
+            snapshot["exploration_usage"] = {"day": state["day"], "characters": {}}
+            state.replace(snapshot)
             for character in state.living_characters():
                 char_id = character["id"]
                 hunger = state.change_stat(char_id, "hunger", rules["hunger_increase"])

@@ -297,6 +297,11 @@ def _validate_content(content: Content) -> None:
             _weighted_rows(outcomes)
             for outcome in outcomes:
                 require_name(outcome.get("text"))
+                if "exploration_result" in outcome and (
+                    event["trigger"] != "exploration"
+                    or outcome["exploration_result"] not in ("continue", "return")
+                ):
+                    raise DataError("탐사 결과의 진행 설정이 올바르지 않습니다.")
                 _effects(content, outcome.get("effects", []), roles)
     for table in content.loot_tables.values():
         _range(table.get("rolls"), 0)
@@ -320,6 +325,11 @@ def _validate_content(content: Content) -> None:
             require_int(rules.get(key), 0, MAX_STAT)
         for key in ("starvation_threshold", "dehydration_threshold"):
             require_int(rules.get(key), 1, MAX_STAT)
+    if "exploration_rules" in content.config:
+        rules = content.config["exploration_rules"]
+        if not isinstance(rules, dict):
+            raise DataError("탐사 규칙은 객체여야 합니다.")
+        require_int(rules.get("max_trips_per_character"), 1)
 
 
 def validate_content(content: Content) -> None:

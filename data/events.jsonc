@@ -186,6 +186,8 @@
           {
             "weight": 70,
             "text": "상자를 꺼냈다. 안에는 통조림 두 개가 들어 있었다.",
+            // 탐사를 계속하고 사건 보상과 장소 물자를 합쳐 운반할 물자를 고른다.
+            "exploration_result": "continue",
             "effects": [
               { "type": "change_item", "item_id": "food", "amount": 2 }
             ]
@@ -193,6 +195,8 @@
           {
             "weight": 25,
             "text": "떨어지는 잔해를 피하다 다쳤다. 물자는 가져오지 못했다.",
+            // 부상 후 귀환한다. 장소 물자는 추첨하지 않는다.
+            "exploration_result": "return",
             "effects": [
               { "type": "change_stat", "target": "explorer", "stat": "health", "amount": -30 }
             ]
@@ -200,6 +204,7 @@
           {
             "weight": 5,
             "text": "건물이 무너졌다. 탐사자는 돌아오지 못했다.",
+            "exploration_result": "return",
             "effects": [
               // 대상 역할을 실제 ID로 바꾸고 현재 사건 ID와 함께 공통 사망 함수를 호출한다.
               { "type": "kill_character", "target": "explorer", "cause": "accident" }
@@ -213,7 +218,13 @@
         "requires": {},
         "effects": [],
         "outcomes": [
-          { "weight": 1, "text": "멀어지는 뒤로 무언가 무너지는 소리가 들렸다.", "effects": [] }
+          {
+            "weight": 1,
+            "text": "멀어지는 뒤로 무언가 무너지는 소리가 들렸다.",
+            // 위험을 피하고 귀환하므로 탐사 물자는 받지 않는다.
+            "exploration_result": "return",
+            "effects": []
+          }
         ]
       }
     ]

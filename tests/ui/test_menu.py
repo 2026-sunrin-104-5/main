@@ -197,6 +197,21 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(self.app.engine.snapshot(), expected)
         self.assertEqual(self.app.engine.next_event(), event)
 
+    def test_pending_exploration_survives_menu_save_and_continue(self):
+        """Persist unclaimed exploration supplies through the real menu controls."""
+        self.app.activate("start")
+        self.app.engine.rng.seed(4)
+        self.app.engine.begin_exploration("grocery_store", "Eden")
+        self.app.engine.choose("search")
+        pending = self.app.engine.pending_loot
+        self.assertIsNotNone(pending)
+        expected = self.app.engine.snapshot()
+        self.app.activate("save_and_menu")
+        self.app.activate("continue")
+        self.assertEqual(self.app.engine.snapshot(), expected)
+        self.assertEqual(self.app.engine.pending_loot, pending)
+        self.assertIs(self.app.session, self.app.engine.state)
+
     def test_bad_engine_metadata_opens_an_error_without_changing_the_save(self):
         """Handle invalid optional engine metadata as a recoverable Continue error."""
         saved = self.app.content.new_game()
