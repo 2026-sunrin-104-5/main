@@ -112,6 +112,10 @@ class MenuTests(unittest.TestCase):
         self.click((200, 140))
         self.assertEqual(self.app.overlay, "new_game")
         self.key(pygame.K_RETURN)
+        self.assertEqual(self.app.overlay, "prologue")
+        for _ in range(4):
+            self.app.engine.prologue.advance()
+        self.app.prologue_view.complete_transition()
         self.assertEqual(self.app.overlay, "camp")
         self.assertTrue(self.app.store.slot.exists())
         self.key(pygame.K_ESCAPE)
@@ -159,7 +163,7 @@ class MenuTests(unittest.TestCase):
     def test_session_mutations_are_saved_and_restored_through_the_manager(self):
         """Connect managed progress to the actual start, save, and continue actions."""
         self.app.activate("new_game")
-        self.app.activate("start")
+        self.app.start_game()
         self.assertIsInstance(self.app.session, GameState)
         self.app.session.change_item("water", -1)
         self.app.session.kill_character("Eden", "accident")
@@ -175,7 +179,7 @@ class MenuTests(unittest.TestCase):
 
     def test_completed_session_disables_continue_after_saving(self):
         """Persist the final death and prevent continuing a completed session."""
-        self.app.activate("start")
+        self.app.start_game()
         for character in self.app.session.living_characters():
             self.app.session.kill_character(character["id"], "accident")
         self.app.activate("save_and_menu")
@@ -185,7 +189,7 @@ class MenuTests(unittest.TestCase):
 
     def test_engine_actions_are_connected_to_menu_save_and_continue(self):
         """Keep the engine's state identity and unfinished event across menu saves."""
-        self.app.activate("start")
+        self.app.start_game()
         self.assertIsInstance(self.app.engine, GameEngine)
         self.assertIs(self.app.engine.state, self.app.session)
         self.app.engine.use_item("water", "Eden")
@@ -199,7 +203,7 @@ class MenuTests(unittest.TestCase):
 
     def test_pending_exploration_survives_menu_save_and_continue(self):
         """Persist unclaimed exploration supplies through the real menu controls."""
-        self.app.activate("start")
+        self.app.start_game()
         self.app.engine.rng.seed(4)
         self.app.engine.begin_exploration("grocery_store", "Eden")
         self.app.engine.choose("search")

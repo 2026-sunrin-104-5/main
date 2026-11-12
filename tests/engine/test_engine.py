@@ -71,10 +71,19 @@ class EngineTests(unittest.TestCase):
         saved["inventory"]["water"] = 1
         engine = self.make_engine("stranger_at_door", day=3, saved=saved)
         self.assertEqual(engine.next_event()["id"], "stranger_at_door")
-        engine.choose("give_water")
+        result = engine.choose("give_water")
+        self.assertEqual(result["inventory_changes"]["water"], -1)
+        self.assertEqual(result["scheduled_events"][0]["event_id"], "stranger_returns")
+        self.assertEqual(result["scheduled_events"][0]["execute_day"], 5)
         self.assertEqual(engine.state["inventory"]["water"], 0)
         self.assertTrue(engine.state["flags"]["helped_stranger"])
         self.assertEqual(engine.state["pending_events"][0]["execute_day"], 5)
+        with TemporaryDirectory() as directory:
+            store = SaveStore(engine.content, Path(directory))
+            store.save(engine.snapshot())
+            restored = GameEngine(engine.content, store.load())
+            self.assertEqual(restored.snapshot(), engine.snapshot())
+            engine = restored
         before = engine.snapshot()
         with self.assertRaises(DataError):
             engine.choose("give_water")
@@ -82,7 +91,8 @@ class EngineTests(unittest.TestCase):
         self.assertIsNone(engine.next_event())
         self.assertIsNone(engine.advance_day())
         self.assertEqual(engine.advance_day()["id"], "stranger_returns")
-        engine.choose("accept_gift")
+        result = engine.choose("accept_gift")
+        self.assertEqual(result["inventory_changes"], {"medkit": 1})
         self.assertEqual(engine.state["inventory"]["medkit"], 2)
         choices = [
             row for row in engine.state["history"] if row["type"] == "event_choice"

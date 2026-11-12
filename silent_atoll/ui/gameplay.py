@@ -118,6 +118,18 @@ class Gameplay:
         elif command == "choose":
             result = self.engine.choose(parts[1])
             self.outcome = result["text"] or "생존 기록이 갱신되었습니다."
+            changes = " · ".join(
+                f"{self.app.content.items[item]['name']} {amount:+d}"
+                for item, amount in result["inventory_changes"].items()
+            )
+            if changes:
+                self.outcome += "\n\n물자 변화: " + changes
+            if result["loot"] is not None:
+                self.outcome += (
+                    "\n발견한 물자는 다음 화면에서 운반할 수량을 선택하세요."
+                )
+            for event in result["scheduled_events"][:2]:
+                self.outcome += f"\n{event['execute_day'] - self.engine.state['day']}일 뒤 (DAY {event['execute_day']:02d}) 후속 사건 예약"
             self.selection = {}
         elif command == "ack":
             self.outcome = ""
@@ -173,12 +185,13 @@ class Gameplay:
                 ("rations", "배급 / 치료"),
                 ("explore", "주변 탐사"),
                 ("journal", "생존 일지"),
+                ("queue", "이벤트 큐"),
             )
         ):
             self.button(
                 "tab:" + page,
                 label,
-                (105 + index * 285, 177, 270, 50),
+                (105 + index * 230, 177, 215, 50),
                 secondary=self.page != page,
                 enabled=self.free() and not self.outcome,
             )
@@ -195,6 +208,8 @@ class Gameplay:
             self.draw_survivors()
         elif self.page == "explore":
             self.draw_exploration()
+        elif self.page == "queue":
+            self.draw_queue()
         else:
             self.draw_journal()
         pygame.draw.line(ui.canvas, (178, 157, 113), (105, 713), (1720, 713))
@@ -478,6 +493,8 @@ class Gameplay:
                 text = "생존자들에게 배급과 치료를 마쳤습니다."
             elif kind == "day_advanced":
                 text = "새로운 하루가 밝았습니다."
+            elif kind == "landed":
+                text = "기내에서 가져온 물자와 함께 해변에 착륙했습니다."
             if text:
                 entries.append((row["day"], text))
         pages = max(1, (len(entries) + 4) // 5)
@@ -508,6 +525,56 @@ class Gameplay:
             "log:1",
             "이전 기록",
             (975, 655, 250, 45),
+            enabled=self.log_page < pages - 1,
+            secondary=True,
+        )
+
+    def draw_queue(self):
+        """Show the real persisted event queue by due date and registration order."""
+        ui = self.app.ui
+        queue = sorted(
+            self.engine.state["pending_events"], key=lambda row: row["execute_day"]
+        )
+        pages = max(1, (len(queue) + 3) // 4)
+        self.log_page = max(0, min(self.log_page, pages - 1))
+        ui.text(f"예약된 사건 {len(queue)}개", (115, 255), 30, bold=True)
+        if not queue:
+            ui.text(
+                "이벤트 결과에서 예약한 후속 사건이 여기에 표시됩니다.",
+                (115, 330),
+                25,
+                MUTED,
+            )
+        for index, event in enumerate(queue[self.log_page * 4 : self.log_page * 4 + 4]):
+            y = 315 + index * 83
+            remaining = max(0, event["execute_day"] - self.engine.state["day"])
+            ui.text(
+                f"DAY {event['execute_day']:02d} · {remaining}일 뒤",
+                (115, y),
+                22,
+                RUST,
+                bold=True,
+            )
+            ui.paragraph(
+                self.app.content.events[event["event_id"]]["text"], (375, y), 840, 22
+            )
+        ui.text(
+            "예약일에 조건이 맞으면 일일 무작위 사건보다 먼저 발생합니다.",
+            (115, 665),
+            21,
+            MUTED,
+        )
+        self.button(
+            "log:-1",
+            "이전",
+            (790, 650, 200, 48),
+            enabled=self.log_page > 0,
+            secondary=True,
+        )
+        self.button(
+            "log:1",
+            "다음",
+            (1010, 650, 200, 48),
             enabled=self.log_page < pages - 1,
             secondary=True,
         )

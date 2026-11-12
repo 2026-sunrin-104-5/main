@@ -8,6 +8,7 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
 from ..errors import DataError
+from .prologue import validate_progress
 
 if TYPE_CHECKING:
     from ..storage import Content
@@ -133,6 +134,7 @@ def validate_state(content: Content, state: dict) -> None:
     for key, kind in (("flags", dict), ("pending_events", list), ("history", list)):
         if not isinstance(state.get(key), kind):
             raise DataError(f"{key} 형식이 올바르지 않습니다.")
+    validate_progress(content, state)
     validate_json(state)
 
 

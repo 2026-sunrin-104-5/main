@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from ..errors import DataError
 from .exploration import Exploration
+from .prologue import Prologue
 from .rules import require_int, require_name, validate_content
 from .state import GameState
 
@@ -46,6 +47,7 @@ class GameEngine:
         self.state = GameState(content, saved)
         self.rng = rng if rng is not None else random.Random()
         self._exploration = Exploration(self)
+        self.prologue = Prologue(self)
         snapshot = self.state.snapshot()
         if "rng_state" in snapshot:
             self._restore_random(snapshot["rng_state"])
@@ -189,6 +191,8 @@ class GameEngine:
         """
         if state["game_status"] != "playing":
             raise DataError("종료된 게임에서는 행동할 수 없습니다.")
+        if state.get("prologue") is not None:
+            raise DataError("착륙한 뒤 야영지 행동을 할 수 있습니다.")
         if state.get("active_event") is not None:
             raise DataError("진행 중인 사건을 먼저 선택해 주세요.")
         if state.get("pending_exploration") is not None:
@@ -363,6 +367,8 @@ class GameEngine:
         Returns:
             dict | None: Current event view or None when no event is available.
         """
+        if state.get("prologue") is not None:
+            raise DataError("비행 중에는 야영지 사건을 진행할 수 없습니다.")
         if state["game_status"] != "playing":
             if state.get("active_event") is not None:
                 snapshot = state.snapshot()
@@ -509,6 +515,8 @@ class GameEngine:
         """
         require_name(choice_id)
         with self._transaction() as state:
+            inventory_before = state["inventory"]
+            queue_length = len(state["pending_events"])
             active = state.get("active_event")
             if active is None or state["game_status"] != "playing":
                 raise DataError("선택할 수 있는 진행 중인 사건이 없습니다.")
@@ -538,6 +546,14 @@ class GameEngine:
                 self._apply_effects(
                     state, outcome.get("effects", []), context, event["id"]
                 )
+            inventory_after = state["inventory"]
+            inventory_changes = {
+                item_id: inventory_after.get(item_id, 0)
+                - inventory_before.get(item_id, 0)
+                for item_id in self.content.items
+                if inventory_after.get(item_id, 0) != inventory_before.get(item_id, 0)
+            }
+            scheduled_events = state["pending_events"][queue_length:]
             self._record(
                 state,
                 "event_choice",
@@ -546,6 +562,8 @@ class GameEngine:
                 outcome_index=index,
                 context=context,
                 text=text,
+                inventory_changes=inventory_changes,
+                scheduled_events=scheduled_events,
             )
             snapshot = state.snapshot()
             snapshot["active_event"] = None
@@ -557,6 +575,8 @@ class GameEngine:
                 "text": text,
                 "game_status": state["game_status"],
                 "loot": loot,
+                "inventory_changes": inventory_changes,
+                "scheduled_events": scheduled_events,
             }
 
     def use_item(self, item_id: str, character_id: str) -> None:

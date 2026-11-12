@@ -23,7 +23,7 @@ class GameplayTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.app = GameApp(save_dir=Path(self.directory.name), audio=False)
         self.addCleanup(pygame.quit)
-        self.app.activate("start")
+        self.app.start_game()
         self.app.draw()
 
     def click(self, action):
@@ -141,7 +141,7 @@ class GameplayTests(unittest.TestCase):
         self.assertFalse(self.app.can_continue)
         self.click("save_and_menu")
         self.app.activate("new_game")
-        self.app.activate("confirm_overwrite")
+        self.app.start_game()
         for char in self.app.session.living_characters():
             self.app.session.kill_character(char["id"], "accident")
         self.app.draw()

@@ -6,6 +6,7 @@ import math
 from typing import TYPE_CHECKING
 
 from ..errors import DataError
+from .prologue import validate_rules
 from .state import MAX_DAY, MAX_STAT, VITAL_STATS, create_initial_state, validate_json
 
 if TYPE_CHECKING:
@@ -325,6 +326,8 @@ def _validate_content(content: Content) -> None:
             require_int(rules.get(key), 0, MAX_STAT)
         for key in ("starvation_threshold", "dehydration_threshold"):
             require_int(rules.get(key), 1, MAX_STAT)
+    if "prologue_rules" in content.config:
+        validate_rules(content.config["prologue_rules"], content.items)
     if "campaign_rules" in content.config:
         rules = content.config["campaign_rules"]
         if not isinstance(rules, dict):

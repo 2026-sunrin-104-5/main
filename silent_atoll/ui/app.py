@@ -20,6 +20,7 @@ from .drawing import (
 )
 from .gameplay import Gameplay
 from .menu_assets import MENU, PORTRAITS, MenuArtwork
+from .prologue import PrologueView
 
 # Shared logical bounds for rendering and interpreting volume-bar clicks.
 VOLUME_BAR = (650, 305, 520, 32)
@@ -48,6 +49,7 @@ class GameApp:
         """
         pygame.mixer.pre_init(22050, -16, 2, 512)
         pygame.init()
+        pygame.key.stop_text_input()
         self.content = Content()
         self.store = SaveStore(
             self.content, Path(save_dir) if save_dir is not None else ROOT / "saves"
@@ -72,6 +74,8 @@ class GameApp:
         self.engine: GameEngine | None = None
         self.session: GameState | None = None
         self.gameplay = Gameplay(self)
+        self.prologue_view = PrologueView(self)
+        self.window_focused = True
         self.saved = None
         self.save_error = ""
         self.error_message = ""
@@ -211,7 +215,7 @@ class GameApp:
         Examples:
             >>> app.back()
         """
-        if self.overlay == "camp":
+        if self.overlay in ("camp", "prologue"):
             self.activate("save_and_menu")
         elif self.overlay == "overwrite":
             self.open("new_game", "start")
@@ -223,23 +227,32 @@ class GameApp:
         else:
             self.open("quit", "cancel_quit")
 
-    def start_game(self):
+    def start_game(self, *, prologue=False):
         """Create and save a new session before showing its camp.
 
         Only updates the active session after a successful save; recoverable failures
         open an error dialog.
+
+        Args:
+            prologue (bool): Whether to begin in the airplane with an empty backpack.
+                The menu enables this; direct engine fixtures can start at camp.
 
         Examples:
             >>> app.start_game()
         """
         try:
             engine = GameEngine(self.content)
+            if prologue:
+                engine.prologue.start()
             self.store.save(engine.snapshot())
             self.engine = engine
             self.session = engine.state
             self.gameplay.reset()
             self.refresh_save()
-            self.open("camp", "save_and_menu")
+            self.open(
+                "prologue" if prologue else "camp",
+                "p:next" if prologue else "save_and_menu",
+            )
         except (OSError, ValueError) as error:
             self.show_error(f"새 게임을 저장하지 못했어요.\n{error}")
 
@@ -260,6 +273,13 @@ class GameApp:
         if not action:
             return
         self.audio.click()
+        if action.startswith("p:"):
+            if self.overlay == "prologue":
+                try:
+                    self.prologue_view.dispatch(action[2:])
+                except (OSError, ValueError) as error:
+                    self.show_error(f"도입부 진행을 저장하지 못했어요.\n{error}")
+            return
         if action.startswith("g:"):
             if self.overlay == "camp" and self.engine is not None:
                 try:
@@ -279,7 +299,11 @@ class GameApp:
                     self.engine = engine
                     self.session = engine.state
                     self.gameplay.reset()
-                    self.open("camp", "save_and_menu")
+                    in_flight = engine.state.get("prologue") is not None
+                    self.open(
+                        "prologue" if in_flight else "camp",
+                        "p:next" if in_flight else "save_and_menu",
+                    )
                 except DataError as error:
                     self.show_error(error)
             elif self.save_error:
@@ -292,9 +316,9 @@ class GameApp:
             if self.store.slot.exists():
                 self.open("overwrite", "cancel_overwrite")
             else:
-                self.start_game()
+                self.start_game(prologue=True)
         elif action == "confirm_overwrite":
-            self.start_game()
+            self.start_game(prologue=True)
         elif action == "cancel_overwrite":
             self.open("new_game", "start")
         elif action == "save_and_menu":
@@ -370,9 +394,14 @@ class GameApp:
         Examples:
             >>> app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0))
         """
+        if event.type in (pygame.KEYDOWN, pygame.KEYUP) and hasattr(event, "scancode"):
+            if event.type == pygame.KEYDOWN:
+                self.prologue_view.held_scancodes.add(event.scancode)
+            else:
+                self.prologue_view.held_scancodes.discard(event.scancode)
         if event.type == pygame.QUIT:
-            active_camp = self.overlay == "camp" or (
-                self.overlay == "error" and self.error_return == "camp"
+            active_camp = self.overlay in ("camp", "prologue") or (
+                self.overlay == "error" and self.error_return in ("camp", "prologue")
             )
             if self.engine is not None and active_camp:
                 try:
@@ -384,8 +413,13 @@ class GameApp:
         elif event.type == pygame.VIDEORESIZE and not self.settings["fullscreen"]:
             self.windowed_size = (max(640, event.w), max(360, event.h))
             self.screen = pygame.display.set_mode(self.windowed_size, pygame.RESIZABLE)
-        elif event.type == pygame.WINDOWFOCUSGAINED and self.overlay is None:
-            self.refresh_save()
+        elif event.type == pygame.WINDOWFOCUSLOST:
+            self.window_focused = False
+            self.prologue_view.held_scancodes.clear()
+        elif event.type == pygame.WINDOWFOCUSGAINED:
+            self.window_focused = True
+            if self.overlay is None:
+                self.refresh_save()
         elif event.type == pygame.WINDOWLEAVE and self.overlay is None:
             self.input_mode = "mouse"
             self.ui.focus = None
@@ -395,6 +429,37 @@ class GameApp:
                 self.activate("fullscreen")
             elif event.key == pygame.K_ESCAPE:
                 self.back()
+            elif self.overlay == "prologue" and (
+                event.key == pygame.K_e
+                or getattr(event, "scancode", None) == pygame.KSCAN_E
+                or (
+                    event.key == pygame.K_SPACE
+                    and self.prologue_view.progress["stage"] == "collect"
+                )
+            ):
+                self.activate("p:interact")
+            elif (
+                self.overlay == "prologue"
+                and event.key in (pygame.K_RETURN, pygame.K_SPACE)
+                and self.prologue_view.progress["stage"] in ("intro", "landing")
+            ):
+                self.activate("p:next")
+            elif (
+                self.overlay == "prologue"
+                and self.prologue_view.progress["stage"] in ("collect", "parachute")
+                and event.key
+                in (
+                    pygame.K_UP,
+                    pygame.K_DOWN,
+                    pygame.K_LEFT,
+                    pygame.K_RIGHT,
+                    pygame.K_w,
+                    pygame.K_a,
+                    pygame.K_s,
+                    pygame.K_d,
+                )
+            ):
+                pass
             elif self.overlay == "settings" and event.key in (
                 pygame.K_LEFT,
                 pygame.K_RIGHT,
@@ -627,7 +692,9 @@ class GameApp:
             else self.session["inventory"]
         )
         ui.text(
-            self.inventory_text(inventory) or "보유한 물자가 없습니다",
+            "기내에서 직접 수집한 물자로 시작합니다 · 가방 8개"
+            if preview
+            else (self.inventory_text(inventory) or "보유한 물자가 없습니다"),
             (352, 638),
             24,
             MUTED,
@@ -701,6 +768,8 @@ class GameApp:
             self.ui.buttons.clear()
         if self.overlay == "settings":
             self.draw_settings()
+        elif self.overlay == "prologue":
+            self.prologue_view.draw()
         elif self.overlay == "camp":
             self.gameplay.draw()
         elif self.overlay == "new_game":
@@ -745,7 +814,13 @@ class GameApp:
         """
         try:
             while self.running:
-                self.elapsed += self.clock.tick(60) / 1000
+                delta = self.clock.tick(60) / 1000
+                self.elapsed += delta
+                if self.overlay == "prologue" and self.window_focused:
+                    try:
+                        self.prologue_view.update(delta)
+                    except (OSError, ValueError) as error:
+                        self.show_error(f"도입부 진행을 저장하지 못했어요.\n{error}")
                 for event in pygame.event.get():
                     self.handle_event(event)
                     # 같은 프레임에 이어지는 입력도 현재 화면의 버튼을 사용한다.
