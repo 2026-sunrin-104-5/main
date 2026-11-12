@@ -27,7 +27,7 @@ VOLUME_BAR = (650, 305, 520, 32)
 
 
 class GameApp:
-    def __init__(self, *, save_dir: Path | None = None, audio=True, size=(1280, 600)):
+    def __init__(self, *, save_dir: Path | None = None, audio=True, size=(1920, 1080)):
         """Initialize Pygame, content, settings, and the first menu frame.
 
         Loads artwork and cached sign skins, probes the save slot, and restores the
@@ -38,7 +38,7 @@ class GameApp:
                 project saves directory. Defaults to None.
             audio (bool, optional): Whether to generate menu audio. Defaults to True.
             size (tuple[int, int], optional): Initial window dimensions in pixels.
-                Defaults to (1280, 600).
+                Defaults to (1920, 1080).
 
         Raises:
             DataError: Raised when required content or artwork cannot be loaded.
