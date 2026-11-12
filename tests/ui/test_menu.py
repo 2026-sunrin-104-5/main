@@ -12,11 +12,12 @@ os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 
 import pygame
 
-from silent_atoll.app import GameApp
-from silent_atoll.menu_assets import MENU, MenuArtwork
-from silent_atoll.state import GameState
+from silent_atoll.engine import GameEngine
+from silent_atoll.engine.state import GameState
 from silent_atoll.storage import ROOT, DataError
 from silent_atoll.ui import SIZE, logical_position, viewport
+from silent_atoll.ui.app import GameApp
+from silent_atoll.ui.menu_assets import MENU, MenuArtwork
 
 
 class MenuTests(unittest.TestCase):
@@ -181,6 +182,45 @@ class MenuTests(unittest.TestCase):
         self.assertIsNone(self.app.overlay)
         self.assertFalse(self.app.can_continue)
         self.assertEqual(self.app.store.load()["game_status"], "game_over")
+
+    def test_engine_actions_are_connected_to_menu_save_and_continue(self):
+        """Keep the engine's state identity and unfinished event across menu saves."""
+        self.app.activate("start")
+        self.assertIsInstance(self.app.engine, GameEngine)
+        self.assertIs(self.app.engine.state, self.app.session)
+        self.app.engine.use_item("water", "Eden")
+        event = self.app.engine.advance_day()
+        expected = self.app.engine.snapshot()
+        self.app.activate("save_and_menu")
+        self.app.activate("continue")
+        self.assertIs(self.app.engine.state, self.app.session)
+        self.assertEqual(self.app.engine.snapshot(), expected)
+        self.assertEqual(self.app.engine.next_event(), event)
+
+    def test_pending_exploration_survives_menu_save_and_continue(self):
+        """Persist unclaimed exploration supplies through the real menu controls."""
+        self.app.activate("start")
+        self.app.engine.rng.seed(4)
+        self.app.engine.begin_exploration("grocery_store", "Eden")
+        self.app.engine.choose("search")
+        pending = self.app.engine.pending_loot
+        self.assertIsNotNone(pending)
+        expected = self.app.engine.snapshot()
+        self.app.activate("save_and_menu")
+        self.app.activate("continue")
+        self.assertEqual(self.app.engine.snapshot(), expected)
+        self.assertEqual(self.app.engine.pending_loot, pending)
+        self.assertIs(self.app.session, self.app.engine.state)
+
+    def test_bad_engine_metadata_opens_an_error_without_changing_the_save(self):
+        """Handle invalid optional engine metadata as a recoverable Continue error."""
+        saved = self.app.content.new_game()
+        saved["rng_state"] = [1, [], None]
+        self.app.store.save(saved)
+        original = self.app.store.slot.read_bytes()
+        self.app.activate("continue")
+        self.assertEqual(self.app.overlay, "error")
+        self.assertEqual(self.app.store.slot.read_bytes(), original)
 
     def test_modal_prevents_background_clicks(self):
         """Verify modal input regions block background menu clicks.

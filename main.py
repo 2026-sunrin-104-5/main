@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from silent_atoll.app import GameApp
+from silent_atoll.ui.app import GameApp
 
 
 def main() -> None:

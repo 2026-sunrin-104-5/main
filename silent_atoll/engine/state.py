@@ -7,10 +7,10 @@ from collections.abc import Iterator, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
-from .errors import DataError
+from ..errors import DataError
 
 if TYPE_CHECKING:
-    from .storage import Content
+    from ..storage import Content
 
 # Save format version shared by new sessions and persisted progress.
 SAVE_VERSION = 1
@@ -22,7 +22,7 @@ VITAL_STATS = ("health", "hunger", "thirst")
 MAX_STAT = 100
 
 
-def _validate_json(value: Any) -> None:
+def validate_json(value: Any) -> None:
     """Require values that retain their structure in standard JSON.
 
     Args:
@@ -127,7 +127,7 @@ def validate_state(content: Content, state: dict) -> None:
     for key, kind in (("flags", dict), ("pending_events", list), ("history", list)):
         if not isinstance(state.get(key), kind):
             raise DataError(f"{key} 형식이 올바르지 않습니다.")
-    _validate_json(state)
+    validate_json(state)
 
 
 def create_initial_state(content: Content) -> dict:
@@ -203,6 +203,19 @@ class GameState(Mapping[str, Any]):
     def snapshot(self) -> dict:
         """Return an independent, standard-JSON-compatible snapshot for saving."""
         return deepcopy(self._state)
+
+    def replace(self, state: dict) -> None:
+        """Commit a validated independent snapshot without exposing partial changes.
+
+        Args:
+            state (dict): Complete replacement progress, including optional metadata.
+
+        Raises:
+            DataError: If the proposed state violates shared invariants.
+        """
+        candidate = deepcopy(state)
+        validate_state(self._content, candidate)
+        self._state = candidate
 
     def _ensure_playing(self) -> None:
         """Reject gameplay mutations after the final survivor has died.
@@ -305,7 +318,8 @@ class GameState(Mapping[str, Any]):
         """Change a living character's vital stat within its inclusive bounds.
 
         Health depletion uses the same death operation as an explicit fatal event.
-        Hunger and thirst do not imply damage until daily balance rules exist.
+        Hunger and thirst changes do not apply damage here; the engine settles
+        configured daily damage separately.
 
         Args:
             character_id (str): Living character ID.
@@ -414,7 +428,7 @@ class GameState(Mapping[str, Any]):
         self._ensure_playing()
         if not isinstance(key, str) or not key.strip():
             raise DataError("플래그 이름이 올바르지 않습니다.")
-        _validate_json(value)
+        validate_json(value)
         self._state["flags"][key] = deepcopy(value)
 
     def advance_day(self) -> int:
