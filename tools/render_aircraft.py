@@ -41,6 +41,12 @@ for name, position in [('Nose', (11, 24, 6)), ('NoseSide', (18, 14, 2.3))]:
     camera.rotation_euler = (Vector((0, 14, 1.8)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
     scene.render.filepath = str(out / (name + '.png'))
     bpy.ops.render.render(write_still=True)
+for name, y, z, scale in [('Window', 9.81, 2.62, 1.05), ('Door', 10.2, 1.7, 3.1)]:
+    camera.location = (12, y, z)
+    camera.data.ortho_scale = scale
+    camera.rotation_euler = (Vector((1.8, y, z)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
+    scene.render.filepath = str(out / (name + '.png'))
+    bpy.ops.render.render(write_still=True)
 if '--nose-only' in __import__('sys').argv:
     raise SystemExit(0)
 camera.location = (18, -31, 14)

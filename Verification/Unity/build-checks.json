@@ -2,8 +2,8 @@
   "unity": "6000.3.19f1",
   "native_engine_checks": "passed",
   "macos_build": "passed",
-  "source_polygons": 1454808,
-  "imported_triangles": 2898480,
+  "source_polygons": 1383968,
+  "imported_triangles": 2773312,
   "resolution": [
     1920,
     1080

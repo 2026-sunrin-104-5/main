@@ -4,6 +4,8 @@ Run Blender --background --python tools/build_aircraft.py. Dimensions are meters
 """
 import math
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -258,5 +260,7 @@ from detail_aircraft import detail_model
 detail_model(ROOT)
 from aircraft_tail import rebuild_tail
 rebuild_tail(ROOT)
+from aircraft_windows import repair_cabin_exterior
+repair_cabin_exterior()
 from aircraft_nose import save_aircraft
 save_aircraft(ROOT)

@@ -203,7 +203,15 @@ namespace SilentAtoll
             {
                 View.fieldOfView = 40;
                 View.transform.position = InspectNose == 1 ? new Vector3(10, 5, 24) : new Vector3(14, 2, 14);
-                View.transform.LookAt(new Vector3(0, 1.8f, 14)); return;
+                View.transform.LookAt(new Vector3(0, 1.8f, 14));
+                if (InspectNose >= 3)
+                {
+                    float y = InspectNose == 3 ? 2.62f : 1.7f;
+                    float z = InspectNose == 3 ? 9.81f : 10.2f;
+                    View.transform.position = new Vector3(InspectNose == 3 ? 3.25f : 6, y, z);
+                    View.transform.LookAt(new Vector3(1.8f, y, z));
+                }
+                return;
             }
             if (InspectTail)
             {

@@ -1,9 +1,9 @@
 {
-  "objects": 2950,
-  "polygons": 1454808,
-  "triangles": 2898480,
+  "objects": 2948,
+  "polygons": 1383968,
+  "triangles": 2773312,
   "by_geometry": {
-    "Airframe and cabin": 221976,
+    "Airframe and cabin": 151136,
     "Lockers": 131616,
     "Seats": 1101216
   },
