@@ -1,9 +1,9 @@
 {
-  "objects": 2935,
-  "polygons": 1413808,
-  "triangles": 2817200,
+  "objects": 2950,
+  "polygons": 1454808,
+  "triangles": 2898480,
   "by_geometry": {
-    "Airframe and cabin": 180976,
+    "Airframe and cabin": 221976,
     "Lockers": 131616,
     "Seats": 1101216
   },
@@ -12,5 +12,10 @@
     "vertical_stabilizer": true,
     "left_and_right_horizontal_stabilizers": true,
     "closed_outward_normals": true
+  },
+  "nose": {
+    "rounded_radome": true,
+    "tangent_cabin_join": true,
+    "separate_framed_glazing": true
   }
 }

@@ -151,12 +151,8 @@ for side in (-1, 1):
     bpy.data.objects.remove(cutter, do_unlink=True)
     line(prefix+'_LiveryStripe', [(side*2.105,y,1.78) for y in (-11.8,11.8)], TEAL, .065)
 
-nose=loft('Sculpted_Cockpit_Nose', [(12,2.1),(12.6,2.05),(13.2,1.94),(13.8,1.72),(14.6,1.4),(15.5,.98),(16.5,.52),(17.2,.19),(17.5,.025)], 0, math.tau, PAINT, 96)
-nose.data.materials.append(GLASS)
-for face in nose.data.polygons:
-    c=face.center
-    if 12.65<c.y<14 and c.z>2.65 and abs(c.x)<1.57:
-        face.material_index=1
+from aircraft_nose import rebuild_nose
+rebuild_nose()
 loft('Swept_Tail_Cone', [(-20.2,.025),(-19.6,.16),(-18.5,.46),(-17,.94),(-15,1.55),(-13.1,1.97),(-12,2.1)], 0, math.tau, PAINT, 96)
 
 
@@ -262,10 +258,5 @@ from detail_aircraft import detail_model
 detail_model(ROOT)
 from aircraft_tail import rebuild_tail
 rebuild_tail(ROOT)
-bpy.ops.object.select_all(action='SELECT')
-source=ROOT/'SourceArt/Aircraft/SilentAtollPassenger.blend'
-source.parent.mkdir(parents=True,exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(source))
-target=ROOT/'Unity/Assets/Art/SilentAtollPassenger.fbx'
-bpy.ops.export_scene.fbx(filepath=str(target),use_selection=True,object_types={'MESH','EMPTY'},apply_unit_scale=True,axis_forward='-Z',axis_up='Y',bake_anim=False,add_leaf_bones=False)
-print(f'Detailed aircraft: {len(bpy.data.objects)} objects, {sum(len(o.data.polygons) for o in bpy.data.objects if o.type=="MESH")} faces')
+from aircraft_nose import save_aircraft
+save_aircraft(ROOT)

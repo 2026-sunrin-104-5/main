@@ -13,6 +13,7 @@ namespace SilentAtoll
         public GameObject Aircraft, Island, Avatar, Parachutist, Canopy;
         public Camera View;
         public bool InspectTail;
+        public int InspectNose;
         public CharacterController Controller;
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
@@ -197,7 +198,13 @@ namespace SilentAtoll
         }
         public void UpdateCamera(string phase, bool menu, float remaining, float drift)
         {
-            View.rect = menu && !InspectTail ? new Rect(.38f, 0, .62f, 1) : new Rect(0, 0, 1, 1);
+            View.rect = menu && !InspectTail && InspectNose == 0 ? new Rect(.38f, 0, .62f, 1) : new Rect(0, 0, 1, 1);
+            if (InspectNose != 0)
+            {
+                View.fieldOfView = 40;
+                View.transform.position = InspectNose == 1 ? new Vector3(10, 5, 24) : new Vector3(14, 2, 14);
+                View.transform.LookAt(new Vector3(0, 1.8f, 14)); return;
+            }
             if (InspectTail)
             {
                 View.fieldOfView = 45; View.transform.position = new Vector3(12, 10, -29); View.transform.LookAt(new Vector3(0, 3, -15)); return;

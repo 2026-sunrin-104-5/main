@@ -35,6 +35,14 @@ out = ROOT / "SourceArt/Aircraft/Previews"
 out.mkdir(parents=True, exist_ok=True)
 scene.render.filepath = str(out / "Exterior.png")
 bpy.ops.render.render(write_still=True)
+for name, position in [('Nose', (11, 24, 6)), ('NoseSide', (18, 14, 2.3))]:
+    camera.location = position
+    camera.data.ortho_scale = 9
+    camera.rotation_euler = (Vector((0, 14, 1.8)) - camera.location).to_track_quat('-Z', 'Y').to_euler()
+    scene.render.filepath = str(out / (name + '.png'))
+    bpy.ops.render.render(write_still=True)
+if '--nose-only' in __import__('sys').argv:
+    raise SystemExit(0)
 camera.location = (18, -31, 14)
 camera.data.ortho_scale = 29
 camera.rotation_euler = (Vector((0, -12, 3)) - camera.location).to_track_quat("-Z", "Y").to_euler()

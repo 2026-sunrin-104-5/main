@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &1196150743
+--- !u!1 &1354616163
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,9 +127,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1196150746}
-  - component: {fileID: 1196150745}
-  - component: {fileID: 1196150744}
+  - component: {fileID: 1354616166}
+  - component: {fileID: 1354616165}
+  - component: {fileID: 1354616164}
   m_Layer: 0
   m_Name: SILENT ATOLL
   m_TagString: Untagged
@@ -137,26 +137,26 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1196150744
+--- !u!114 &1354616164
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1196150743}
+  m_GameObject: {fileID: 1354616163}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 239749b43bf5e4c13b1d5b5311882499, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SilentAtoll.AtollGame
-  world: {fileID: 1196150745}
---- !u!114 &1196150745
+  world: {fileID: 1354616165}
+--- !u!114 &1354616165
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1196150743}
+  m_GameObject: {fileID: 1354616163}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4398967f58fd2449cb36e6ecfeab6106, type: 3}
@@ -171,14 +171,15 @@ MonoBehaviour:
   Canopy: {fileID: 0}
   View: {fileID: 0}
   InspectTail: 0
+  InspectNose: 0
   Controller: {fileID: 0}
---- !u!4 &1196150746
+--- !u!4 &1354616166
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1196150743}
+  m_GameObject: {fileID: 1354616163}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -187,7 +188,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &1204646504
+--- !u!1001 &1769297059
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -248,5 +249,5 @@ PrefabInstance:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 1196150746}
-  - {fileID: 1204646504}
+  - {fileID: 1354616166}
+  - {fileID: 1769297059}

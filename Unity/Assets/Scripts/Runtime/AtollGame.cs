@@ -354,7 +354,12 @@ namespace SilentAtoll
             yield return null; yield return Capture(directory, "01-aircraft");
             world.InspectTail = true; hideInterface = true;
             yield return null; yield return Capture(directory, "01a-tail-inspection");
-            world.InspectTail = false; hideInterface = false;
+            world.InspectTail = false;
+            world.InspectNose = 1;
+            yield return null; yield return Capture(directory, "01b-nose");
+            world.InspectNose = 2;
+            yield return null; yield return Capture(directory, "01c-nose-side");
+            world.InspectNose = 0; hideInterface = false;
             StartNew(12); Session.NextScene(); yield return null; yield return Capture(directory, "02-cabin");
             var locker = world.Bins.OrderBy(b => Vector3.Distance(b.AimPoint, world.Avatar.transform.position)).First();
             Vector3 closedDoorSize = locker.GetComponentInChildren<BoxCollider>().bounds.size;
