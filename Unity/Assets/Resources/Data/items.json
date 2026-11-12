@@ -1,0 +1,71 @@
+[
+  {
+    "id": "water",
+    "name": "생수",
+    "description": "갈증을 줄여 주는 식수 한 병.",
+    "max_stack": 20,
+    "consumable": true,
+    "effects": [
+      {
+        "type": "change_stat",
+        "target": "user",
+        "stat": "thirst",
+        "amount": -30
+      }
+    ]
+  },
+  {
+    "id": "food",
+    "name": "통조림",
+    "description": "오래 보관할 수 있는 한 끼 분량의 식량.",
+    "max_stack": 20,
+    "consumable": true,
+    "effects": [
+      {
+        "type": "change_stat",
+        "target": "user",
+        "stat": "hunger",
+        "amount": -30
+      }
+    ]
+  },
+  {
+    "id": "medkit",
+    "name": "구급상자",
+    "description": "생존자의 체력을 회복하는 일회용 의료 물자.",
+    "max_stack": 5,
+    "consumable": true,
+    "effects": [
+      {
+        "type": "change_stat",
+        "target": "user",
+        "stat": "health",
+        "amount": 30
+      }
+    ]
+  },
+  {
+    "id": "flashlight",
+    "name": "손전등",
+    "description": "어두운 장소를 조사할 때 필요한 장비.",
+    "max_stack": 2,
+    "consumable": false,
+    "effects": []
+  },
+  {
+    "id": "radio",
+    "name": "라디오",
+    "description": "외부 소식을 듣거나 신호를 확인할 때 필요한 장비.",
+    "max_stack": 1,
+    "consumable": false,
+    "effects": []
+  },
+  {
+    "id": "scrap",
+    "name": "고철",
+    "description": "수리나 거래에 사용할 수 있는 재료.",
+    "max_stack": 30,
+    "consumable": false,
+    "effects": []
+  }
+]

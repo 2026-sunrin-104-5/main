@@ -1,0 +1,399 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace SilentAtoll
+{
+    /// <summary>Runs the actual Unity player, 3D aircraft interactions, and survival UI.</summary>
+    public sealed class AtollGame : MonoBehaviour
+    {
+        public WorldFactory world;
+        public SurvivalSession Session { get; private set; }
+        Catalog data;
+        Font font;
+        bool menu = true, overwrite, canContinue;
+        string error = "", outcome = "", tab = "camp", person = "Eden", location = "grocery_store", notice = "";
+        JObject selected = new JObject();
+        float saveElapsed, drift, uiScale;
+        Vector2 offset, scroll;
+        Texture2D buttonTexture, hoverTexture;
+        string savePath;
+        bool qaMode;
+        bool inventoryOpen;
+        bool hideInterface;
+        double frameSeconds;
+        long frameCount;
+        static readonly Color Ink = new Color(.11f, .17f, .18f), Paper = new Color(.9f, .85f, .72f), Gold = new Color(.96f, .73f, .34f), Muted = new Color(.41f, .44f, .39f);
+        static readonly string[] Names = { "생존자", "배급 / 치료", "주변 탐사", "생존 일지", "이벤트 큐" };
+        static readonly string[] Tabs = { "camp", "rations", "explore", "journal", "queue" };
+        public string SavePath => savePath;
+
+        static string Argument(string name, string fallback)
+        {
+            var args = Environment.GetCommandLineArgs(); int index = Array.IndexOf(args, name);
+            return index >= 0 && index + 1 < args.Length ? args[index + 1] : fallback;
+        }
+        void Awake()
+        {
+            var preview = GameObject.Find("Aircraft editor preview"); if (preview != null) preview.SetActive(false);
+            Application.targetFrameRate = 60; Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
+            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough");
+            Application.runInBackground = qaMode;
+            font = Resources.Load<Font>("Fonts/NotoSansKR"); data = new Catalog();
+            savePath = Path.Combine(Argument("-save-dir", Application.persistentDataPath), "unity-slot-v2.json");
+            buttonTexture = Solid(Ink); hoverTexture = Solid(Gold);
+            world.Build(data); RefreshContinue();
+            if (Environment.GetCommandLineArgs().Contains("-qa-playthrough")) StartCoroutine(Playthrough());
+        }
+        static Texture2D Solid(Color color) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, color); t.Apply(); return t; }
+        void RefreshContinue()
+        {
+            canContinue = false;
+            if (!File.Exists(savePath)) return;
+            try { canContinue = SurvivalSession.Load(data, savePath).Status == "playing"; }
+            catch (Exception e) { notice = "저장 파일을 확인해 주세요: " + e.Message; }
+        }
+        public void StartNew(uint seed = 0)
+        {
+            Session = new SurvivalSession(data, seed == 0 ? unchecked((uint)DateTime.UtcNow.Ticks) : seed);
+            menu = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
+            world.PlacePlayer(Session.Position); Save(); RefreshSupplies();
+        }
+        void Continue()
+        {
+            Session = SurvivalSession.Load(data, savePath); menu = false; outcome = ""; selected.RemoveAll();
+            world.PlacePlayer(Session.Position); RefreshSupplies();
+            world.RestoreLook((float)Session.State["yaw"], (float)Session.State["pitch"]);
+        }
+        void Save() { Session.State["yaw"] = world.Yaw; Session.State["pitch"] = world.Pitch; Session.Save(savePath); canContinue = Session.Status == "playing"; }
+        public void Execute(Action action)
+        {
+            try { action(); if (Session != null) Save(); RefreshSupplies(); }
+            catch (Exception e) { error = e.Message; Debug.LogWarning(e.Message); }
+        }
+        void RefreshSupplies()
+        {
+            if (Session == null) return;
+            var crates = (JArray)data.Config["prologue_rules"]["crates"];
+            for (int i = 0; i < world.Supplies.Count; i++) world.Supplies[i].SetActive(((int?)Session.State["taken"][(string)crates[i]["id"]] ?? 0) < (int)crates[i]["quantity"]);
+            foreach (var bin in world.Bins) bin.SetOpen((bool?)Session.State["bins"]?[bin.Key] ?? false);
+        }
+        int NearSupply()
+        {
+            if (Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f, .5f, 0)), out var hit, 2.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                var item = hit.collider.GetComponentInParent<Collectible>();
+                if (item != null && Vector3.Distance(world.Avatar.transform.position, SurvivalSession.SupplyPosition(item.Index)) < 1.5f) return item.Index;
+            }
+            return -1;
+        }
+        OverheadBin AimedBin()
+        {
+            if (Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f, .5f, 0)), out var hit, 2.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return hit.collider.GetComponentInParent<OverheadBin>();
+            return null;
+        }
+        void Interact()
+        {
+            Session.SetPosition(world.Avatar.transform.position);
+            var bin = AimedBin();
+            if (bin != null) { Session.ToggleBin(bin.Key); notice = "수납함을 " + (((bool)Session.State["bins"][bin.Key]) ? "열었습니다." : "닫았습니다."); return; }
+            if (Vector3.Distance(Session.Position, SurvivalSession.LockerPosition) < 1.8f) { Session.Deposit(); notice = "물자를 탈출용 보관함에 반입했습니다."; }
+            else
+            {
+                int index = NearSupply(); if (index < 0) return;
+                string id = (string)data.Config["prologue_rules"]["crates"][index]["id"];
+                Session.Pickup(id); notice = "물자를 가방에 넣었습니다. E: 줍기 / 반입 · F: 비상구 탈출";
+            }
+        }
+        void Update()
+        {
+            frameSeconds += Time.unscaledDeltaTime; frameCount++;
+            string phase = Session?.Phase ?? "intro";
+            bool captureMouse = !menu && error.Length == 0 && phase == "collect" && !inventoryOpen && Application.isFocused;
+            Cursor.lockState = captureMouse ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !captureMouse;
+            world.Show(phase, menu);
+            world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], drift);
+            if (Input.GetKeyDown(KeyCode.F11)) Screen.fullScreen = !Screen.fullScreen;
+            if (menu || error.Length > 0 || Session == null) return;
+            if (Input.GetKeyDown(KeyCode.Escape)) { Execute(() => { Session.SetPosition(world.Avatar.transform.position); Save(); menu = true; }); return; }
+            if (Session.Status != "playing") return;
+            if (phase == "collect")
+            {
+                if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.I)) inventoryOpen = !inventoryOpen;
+                if (captureMouse && !qaMode) world.Look(new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")));
+                world.Walk(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), Time.deltaTime);
+                world.UpdateCamera(phase, false, (float)Session.State["remaining"], drift);
+                Session.SetPosition(world.Avatar.transform.position);
+                if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)) Execute(Interact);
+                if (Input.GetKeyDown(KeyCode.F)) Execute(() => Session.Jump());
+            }
+            if (phase == "parachute") drift = Mathf.Clamp(drift + Input.GetAxisRaw("Horizontal") * Time.deltaTime * 3, -7, 7);
+            if ((phase == "intro" || phase == "landing") && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))) Execute(Session.NextScene);
+            if (Application.isFocused || Application.isBatchMode || qaMode)
+            {
+                Session.Tick(Time.deltaTime); saveElapsed += Time.deltaTime;
+                if (phase != Session.Phase || (phase != "camp" && saveElapsed >= 1)) { Execute(() => { }); saveElapsed = 0; }
+            }
+        }
+        void OnApplicationPause(bool paused) { if (paused && Session != null) Execute(Save); }
+        void OnApplicationQuit() { if (Session != null) try { Save(); } catch (Exception e) { Debug.LogError(e.Message); } }
+        void Box(float x, float y, float width, float height, Color color)
+        {
+            Color previous = GUI.color; GUI.color = color; GUI.DrawTexture(new Rect(x, y, width, height), Texture2D.whiteTexture); GUI.color = previous;
+        }
+        void Text(float x, float y, float width, float height, string text, int size = 28, Color? color = null, bool bold = false)
+        {
+            var style = new GUIStyle(GUI.skin.label) { font = font, fontSize = size, wordWrap = true, fontStyle = bold ? FontStyle.Bold : FontStyle.Normal };
+            style.normal.textColor = color ?? Ink; GUI.Label(new Rect(x, y, width, height), text, style);
+        }
+        bool Button(float x, float y, float width, string label, bool enabled = true, bool active = false, float height = 62)
+        {
+            var style = new GUIStyle(GUI.skin.button) { font = font, fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            style.normal.background = active ? hoverTexture : buttonTexture; style.normal.textColor = active ? Ink : Paper;
+            style.hover.background = hoverTexture; style.hover.textColor = Ink; style.active.background = hoverTexture; style.active.textColor = Ink;
+            bool previous = GUI.enabled; GUI.enabled = enabled && error.Length == 0; bool result = GUI.Button(new Rect(x, y, width, height), label, style); GUI.enabled = previous; return result;
+        }
+        void OnGUI()
+        {
+            if (hideInterface) return;
+            uiScale = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f); offset = new Vector2((Screen.width - 1920 * uiScale) / 2, (Screen.height - 1080 * uiScale) / 2);
+            GUI.matrix = Matrix4x4.TRS(offset, Quaternion.identity, Vector3.one * uiScale);
+            if (menu) DrawMenu();
+            else if (Session != null)
+            {
+                if (Session.Phase == "collect") DrawCollection();
+                else if (Session.Phase == "camp") DrawCamp();
+                else DrawCinematic();
+            }
+            if (error.Length > 0)
+            {
+                Box(0, 0, 1920, 1080, new Color(0, 0, 0, .65f)); Box(460, 330, 1000, 420, Paper);
+                Text(510, 370, 880, 70, "진행을 확인해 주세요", 40, Ink, true); Text(510, 460, 880, 160, error, 28);
+                var saved = error; error = ""; if (!Button(1050, 650, 310, "확인")) error = saved;
+            }
+        }
+        void DrawMenu()
+        {
+            Box(0, 0, 760, 1080, new Color(.035f, .1f, .13f, .92f));
+            Text(90, 100, 650, 245, "SILENT\nATOLL", 76, Paper, true);
+            Text(95, 330, 540, 120, "모든 표류에는,\n살아남을 이유가 있다.", 32, Gold);
+            if (Button(95, 520, 520, "새로운 표류")) { if (File.Exists(savePath)) overwrite = true; else Execute(() => StartNew()); }
+            if (Button(95, 610, 520, "이어하기", canContinue)) Execute(Continue);
+            if (Button(95, 700, 520, "게임 종료")) Application.Quit();
+            Text(95, 855, 550, 120, "비행기에서 물자를 챙기고\n낙하산으로 탈출해 섬에서 살아남으세요.", 25, Paper);
+            Text(95, 1000, 550, 50, "1920 × 1080  /  F11 전체 화면", 20, new Color(.6f, .7f, .7f));
+            if (notice.Length > 0) Text(800, 930, 1000, 100, notice, 24, Paper);
+            if (overwrite)
+            {
+                Box(660, 330, 1080, 400, Paper); Text(710, 380, 980, 110, "기존 표류 기록을 교체할까요?", 42, Ink, true);
+                Text(710, 490, 980, 90, "새 게임을 시작하면 현재 슬롯이 새 기록으로 바뀝니다.", 28);
+                if (Button(710, 610, 430, "돌아가기")) overwrite = false;
+                if (Button(1200, 610, 430, "새로 시작")) Execute(() => StartNew());
+            }
+        }
+        void DrawCinematic()
+        {
+            Box(0, 0, 1920, 120, Ink); Box(0, 850, 1920, 230, Ink);
+            Text(90, 40, 1000, 60, "SILENT ATOLL  /  PROLOGUE", 28, Gold, true);
+            string heading = Session.Phase == "intro" ? "엔진이 멈췄다." : Session.Phase == "parachute" ? "바람을 따라, 섬으로" : "모래 위에, 네 개의 발자국.";
+            string caption = Session.Phase == "intro" ? "기체가 고도를 잃고 있습니다. 필요한 물자를 챙겨 탈출하세요." : Session.Phase == "parachute" ? "A / D 또는 방향키로 낙하산을 조종하세요. 가방 속 물자는 안전합니다." : "네 사람은 해변에서 다시 만났습니다. 가져온 물자로 생존을 시작합니다.";
+            Text(95, 880, 1350, 80, heading, 47, Paper, true); Text(95, 970, 1350, 70, caption, 26, Paper);
+            if (Session.Phase != "parachute" && Button(1450, 930, 370, Session.Phase == "intro" ? "기내로 이동 →" : "야영지로 이동 →")) Execute(Session.NextScene);
+        }
+        void DrawCollection()
+        {
+            Box(35, 25, 1850, 120, Ink); Text(70, 42, 1400, 65, "기내의 마지막 45초", 42, Paper, true);
+            Text(75, 103, 1330, 45, "WASD 이동 · 마우스 시선 · 조준 후 E 줍기 · F 비상구 탈출 · Tab 가방 · Esc 저장 후 메인", 21, Paper);
+            Text(1630, 35, 230, 90, Mathf.CeilToInt((float)Session.State["remaining"]).ToString("00"), 64, Gold, true);
+            Box(956, 536, 8, 8, Paper);
+            if (inventoryOpen)
+            {
+            Box(35, 170, 325, 550, new Color(.045f, .14f, .17f, .94f));
+            Text(65, 190, 280, 60, $"가방 {Session.BagCount} / {SurvivalSession.CarryLimit}", 34, Gold, true);
+            int row = 0;
+            foreach (var item in data.Items)
+            { Text(65, 270 + row * 58, 280, 55, $"{item.Value["name"]}   {(int?)Session.Bag[item.Key] ?? 0}", 26, Paper); row++; }
+            Text(65, 645, 270, 65, "노란 보관함에 옮기면\n다시 수집할 수 있습니다.", 21, Gold);
+            }
+            else { Box(35, 910, 330, 110, Ink); Text(65, 935, 280, 65, $"가방 {Session.BagCount} / 8 · Tab", 30, Gold, true); }
+            int index = NearSupply();
+            var aimedBin = AimedBin();
+            if (aimedBin != null)
+            { Box(550, 800, 890, 90, Ink); Text(590, 820, 830, 60, "E · 위 수납함 " + (aimedBin.IsOpen ? "닫기" : "열기"), 34, Gold, true); }
+            if (index >= 0)
+            {
+                var crate = data.Config["prologue_rules"]["crates"][index]; string id = (string)crate["item_id"];
+                Box(550, 910, 890, 110, Ink); Text(590, 935, 830, 60, $"E / Space · {data.Items[id]["name"]} 줍기", 34, Gold, true);
+            }
+            if (Vector3.Distance(world.Avatar.transform.position, SurvivalSession.LockerPosition) < 1.8f)
+            { Box(550, 910, 890, 110, Ink); Text(590, 935, 830, 60, "E · 탈출용 보관함에 물자 반입", 34, Gold, true); }
+            if (Vector3.Distance(world.Avatar.transform.position, SurvivalSession.ExitPosition) < 1.8f)
+            { Box(550, 800, 890, 90, Ink); Text(590, 820, 830, 60, "F · 낙하산을 메고 탈출", 34, Gold, true); }
+            Box(390, 170, 1450, 65, new Color(.045f, .1f, .12f, .8f));
+            Text(415, 180, 1400, 55, notice.Length > 0 ? notice : "손전등과 생수, 식량을 챙기세요. 물자는 실제 가방에 담깁니다.", 25, Paper, true);
+            if (inventoryOpen && Button(1550, 920, 290, "가방 닫기")) inventoryOpen = false;
+        }
+        void DrawCamp()
+        {
+            Box(40, 35, 1840, 1010, Paper);
+            Text(90, 70, 1200, 80, $"DAY {Session.Day:00}  /  해변 야영지", 48, Ink, true);
+            Text(95, 158, 1650, 55, $"구조선 도착까지 {Mathf.Max(0, 14 - Session.Day)}일 · 허기와 갈증은 낮을수록 좋습니다 · 행동 후 자동 저장", 25, Muted);
+            if (Session.Status != "playing")
+            {
+                Text(200, 360, 1500, 130, Session.Status == "rescued" ? "마침내, 구조선이 도착했다." : "섬에 남겨진 기록", 64, Ink, true);
+                Text(200, 550, 1400, 120, $"DAY {Session.Day:00} · 생존자 {Session.AliveCount} / 4명", 42);
+                if (Button(1230, 850, 520, "기록을 남기고 메인으로")) Execute(() => menu = true); return;
+            }
+            for (int i = 0; i < Tabs.Length; i++) if (Button(90 + i * 260, 235, 245, Names[i], Session.CanAct && outcome.Length == 0, tab == Tabs[i])) { tab = Tabs[i]; scroll = Vector2.zero; }
+            Box(1430, 330, 400, 555, Ink); Text(1460, 355, 340, 60, "공동 물자", 33, Paper, true);
+            int row = 0;
+            foreach (var item in data.Items) { Text(1460, 440 + row * 58, 345, 55, $"{item.Value["name"]}    {Session.Stock(item.Key):00}", 28, Paper); row++; }
+            if (outcome.Length > 0)
+            {
+                Text(110, 335, 1200, 80, "탐사 / 사건 보고", 37, Ink, true); Text(110, 435, 1240, 370, outcome, 30);
+                if (Button(950, 825, 410, "확인하고 계속")) Execute(() => { outcome = ""; Session.ContinueEvents(); });
+            }
+            else if (Session.Active != null) DrawEvent();
+            else if (Session.Trip != null) DrawLoot();
+            else if (tab == "camp" || tab == "rations") DrawPeople();
+            else if (tab == "explore") DrawExplore();
+            else DrawRecords();
+            if (Button(1000, 945, 360, "하루 마치기 →", Session.CanAct && outcome.Length == 0)) Execute(() => { Session.AdvanceDay(); selected.RemoveAll(); });
+            if (Button(1430, 945, 400, "저장하고 메인으로")) Execute(() => menu = true);
+            Text(95, 945, 850, 75, notice.Length == 0 ? "물자를 배급하고 탐사로 새로운 물자를 확보하세요." : notice, 23, Muted);
+        }
+        void DrawPeople()
+        {
+            int index = 0;
+            foreach (JObject p in Session.People)
+            {
+                float x = 90 + index++ * 325; string id = (string)p["id"]; bool alive = (string)p["status"] == "alive";
+                Box(x, 330, 305, 550, new Color(.96f, .93f, .83f)); Text(x + 20, 360, 270, 75, (string)data.Characters[id]["name"], 39, Ink, true);
+                Text(x + 20, 435, 270, 65, alive ? "생존" : $"{p["death"]["day"]}일차 사망", 24, alive ? Muted : new Color(.65f, .24f, .16f));
+                if (tab == "rations" && alive)
+                {
+                    Text(x + 20, 510, 265, 90, $"체력 {p["health"]} / 허기 {p["hunger"]}\n갈증 {p["thirst"]}", 25);
+                    int row = 0;
+                    foreach (string item in new[] { "water", "food", "medkit" }) { string chosen = item; if (Button(x + 20, 630 + row++ * 75, 265, (string)data.Items[item]["name"] + " 1개 사용", Session.Stock(item) > 0)) Execute(() => Session.Use(chosen, id)); }
+                }
+                else
+                {
+                    int row = 0; foreach (string stat in new[] { "health", "hunger", "thirst" })
+                    { string label = stat == "health" ? "체력" : stat == "hunger" ? "허기" : "갈증"; float y = 540 + row++ * 100; Text(x + 20, y, 260, 55, $"{label}   {p[stat]}", 27); Box(x + 20, y + 57, 260, 9, Muted); Box(x + 20, y + 57, 260 * (int)p[stat] / 100f, 9, stat == "health" ? new Color(.32f, .49f, .35f) : Gold); }
+                }
+            }
+        }
+        void DrawExplore()
+        {
+            Text(100, 330, 1250, 65, "01  탐사할 생존자", 33, Ink, true); int index = 0;
+            foreach (var p in data.Characters) { string id = p.Key; if (Button(95 + index++ * 325, 420, 305, (string)p.Value["name"], Session.CanExplore(id), person == id)) person = id; }
+            Text(100, 535, 1250, 70, "02  탐사 장소", 33, Ink, true); index = 0;
+            foreach (var p in data.Locations) { string id = p.Key; if (Button(95 + index++ * 435, 625, 415, (string)p.Value["name"], true, location == id)) location = id; }
+            Text(100, 735, 1200, 80, "탐사 중 부상이나 사망이 발생할 수 있습니다. 물자는 운반량만큼 선택합니다.", 27, Muted);
+            if (Button(950, 825, 410, "선택한 생존자 출발", Session.CanExplore(person))) Execute(() => { Session.Explore(location, person); selected.RemoveAll(); });
+        }
+        void DrawEvent()
+        {
+            var e = data.Events[(string)Session.Active["event_id"]]; Text(110, 350, 1220, 155, (string)e["text"], 32);
+            int row = 0;
+            foreach (JObject choice in (JArray)e["choices"])
+            { string id = (string)choice["id"]; if (Button(110, 550 + row++ * 95, 1240, (string)choice["text"], Session.ChoiceEnabled(choice))) Execute(() => { outcome = Session.Choose(id); selected.RemoveAll(); if (outcome.Length == 0) outcome = "생존 기록이 갱신되었습니다."; }); }
+        }
+        void DrawLoot()
+        {
+            var found = (JObject)Session.Trip["found"]; int used = selected.Properties().Sum(p => (int)p.Value), cap = (int)Session.Trip["capacity"];
+            Text(110, 340, 1200, 70, $"발견한 물자  /  운반 {used} / {cap}개", 34, Ink, true); int row = 0;
+            foreach (var p in found.Properties())
+            {
+                float y = 440 + row++ * 62; string id = p.Name; int count = (int?)selected[id] ?? 0, available = Math.Min((int)p.Value, (int)data.Items[id]["max_stack"] - Session.Stock(id));
+                Text(110, y, 680, 55, $"{data.Items[id]["name"]} · 발견 {p.Value} · 보관 가능 {available}", 27);
+                if (Button(850, y, 90, "-", count > 0, false, 49)) selected[id] = count - 1;
+                Text(970, y, 80, 55, count.ToString(), 28);
+                if (Button(1080, y, 90, "+", count < available && used < cap, false, 49)) selected[id] = count + 1;
+            }
+            if (Button(110, 825, 410, "모두 두고 귀환")) Execute(() => { Session.Claim(new JObject()); selected.RemoveAll(); });
+            if (Button(950, 825, 410, "선택한 물자 가져오기", used > 0)) Execute(() => { Session.Claim(selected); selected.RemoveAll(); });
+        }
+        void DrawRecords()
+        {
+            bool queue = tab == "queue";
+            var rows = queue ? ((JArray)Session.State["queue"]).OrderBy(p => (int)p["execute_day"]).ToList() : ((JArray)Session.State["history"]).Reverse().ToList();
+            Text(110, 335, 1220, 70, queue ? $"예약된 사건 {rows.Count}개" : "우리가 남긴 기록", 35, Ink, true);
+            scroll = GUI.BeginScrollView(new Rect(105, 430, 1270, 465), scroll, new Rect(0, 0, 1225, Mathf.Max(460, rows.Count * 125)));
+            int index = 0;
+            foreach (var row in rows)
+            {
+                int day = queue ? (int)row["execute_day"] : (int)row["day"];
+                string text = queue ? (string)data.Events[(string)row["event_id"]]["text"] : (string)row["text"] ?? ((string)row["type"] == "death" ? (string)data.Characters[(string)row["character"]]["name"] + "이(가) 세상을 떠났습니다." : (string)row["type"] == "landed" ? "수집한 물자와 함께 해변에 착륙했습니다." : "생존 기록이 갱신되었습니다.");
+                Text(0, index * 125, 240, 115, $"DAY {day:00}" + (queue ? $"\n{Math.Max(0, day - Session.Day)}일 뒤" : ""), 25, Muted, true);
+                Text(250, index++ * 125, 940, 120, text, 25);
+            }
+            GUI.EndScrollView();
+        }
+
+        IEnumerator Capture(string directory, string name)
+        {
+            yield return new WaitForEndOfFrame(); ScreenCapture.CaptureScreenshot(Path.Combine(directory, name + ".png")); yield return null;
+        }
+        IEnumerator WalkTo(Vector3 target)
+        {
+            float deadline = Time.realtimeSinceStartup + 15;
+            while (Vector3.Distance(new Vector3(world.Avatar.transform.position.x, 0, world.Avatar.transform.position.z), new Vector3(target.x, 0, target.z)) > .2f)
+            {
+                if (Time.realtimeSinceStartup > deadline) { Debug.LogError("QA physical cabin traversal blocked at " + world.Avatar.transform.position); Application.Quit(2); yield break; }
+                Vector3 delta = target - world.Avatar.transform.position; delta.y = 0; world.Controller.Move((delta.normalized * 4.2f + Vector3.down * 2) * Time.deltaTime);
+                Session.SetPosition(world.Avatar.transform.position); yield return null;
+            }
+        }
+        IEnumerator Playthrough()
+        {
+            string directory = Argument("-qa-dir", Path.Combine(Application.persistentDataPath, "QA")); Directory.CreateDirectory(directory);
+            yield return null; yield return Capture(directory, "01-aircraft");
+            world.InspectTail = true; hideInterface = true;
+            yield return null; yield return Capture(directory, "01a-tail-inspection");
+            world.InspectTail = false; hideInterface = false;
+            StartNew(12); Session.NextScene(); yield return null; yield return Capture(directory, "02-cabin");
+            var locker = world.Bins.OrderBy(b => Vector3.Distance(b.AimPoint, world.Avatar.transform.position)).First();
+            Vector3 closedDoorSize = locker.GetComponentInChildren<BoxCollider>().bounds.size;
+            world.AimAt(locker.AimPoint); yield return null;
+            if (AimedBin() != locker) { File.WriteAllText(Path.Combine(directory, "failure.txt"), "Could not aim at physical overhead locker " + locker.Key); Application.Quit(5); yield break; }
+            Execute(Interact);
+            yield return new WaitForSeconds(.7f);
+            Vector3 openedDoorSize = locker.GetComponentInChildren<BoxCollider>().bounds.size;
+            if (!(openedDoorSize.x > closedDoorSize.x * 3 && openedDoorSize.y < closedDoorSize.y * .5f && Mathf.Abs(openedDoorSize.z - closedDoorSize.z) < .05f))
+            { File.WriteAllText(Path.Combine(directory, "failure.txt"), "Locker hinge did not lift along its broad edge: closed=" + closedDoorSize + " open=" + openedDoorSize); Application.Quit(7); yield break; }
+            world.AimAt(locker.AimPoint); yield return null; yield return Capture(directory, "02a-locker-open");
+            Save(); var restoredFlight = SurvivalSession.Load(data, savePath);
+            if (!((bool?)restoredFlight.State["bins"]?[locker.Key] ?? false)) { Application.Quit(6); yield break; }
+            Session = restoredFlight; RefreshSupplies();
+            Execute(Interact); yield return new WaitForSeconds(.7f);
+            yield return Capture(directory, "02b-locker-closed");
+            for (int i = 0; i < 3; i++)
+            {
+                yield return WalkTo(new Vector3(0, .6f, SurvivalSession.SupplyPosition(i).z));
+                world.AimAt(SurvivalSession.SupplyPosition(i) + Vector3.up * .25f);
+                yield return null;
+                if (i == 0) yield return Capture(directory, "02c-aimed-supply");
+                if (NearSupply() != i)
+                {
+                    var hits = Physics.RaycastAll(world.View.ViewportPointToRay(new Vector3(.5f,.5f,0)), 3).OrderBy(h => h.distance).Select(h => h.collider.name + "=" + h.distance);
+                    File.WriteAllText(Path.Combine(directory, "failure.txt"), "First person ray did not target supply " + i + " at " + world.Avatar.transform.position + " eye " + world.View.transform.position + " hits " + string.Join(", ", hits));
+                    yield return Capture(directory, "failure-target"); Application.Quit(4); yield break;
+                }
+                Execute(Interact);
+            }
+            yield return Capture(directory, "03-collected");
+            yield return WalkTo(new Vector3(0, .6f, -10.1f)); Execute(Session.Deposit);
+            yield return WalkTo(new Vector3(-.4f, .6f, -10.1f)); Execute(() => Session.Jump());
+            yield return null; yield return Capture(directory, "04-parachute");
+            while (Session.Phase == "parachute" || Session.Phase == "landing") yield return null;
+            yield return Capture(directory, "05-camp"); Save();
+            bool success = error.Length == 0 && Session.Phase == "camp" && Session.Stock("water") == 2 && Session.Stock("food") == 2 && Session.Stock("flashlight") == 1 && world.Avatar.transform.position.y > .3f && !locker.IsOpen;
+            File.WriteAllText(Path.Combine(directory, "playthrough.json"), new JObject { ["success"] = success, ["phase"] = Session.Phase, ["inventory"] = Session.Inventory.DeepClone(), ["position"] = Session.State["position"].DeepClone(), ["error"] = error, ["average_fps"] = Math.Round(frameCount / Math.Max(frameSeconds, .001), 1) }.ToString());
+            Application.Quit(success ? 0 : 3);
+        }
+    }
+}

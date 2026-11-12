@@ -1,0 +1,16 @@
+{
+  "objects": 2935,
+  "polygons": 1413808,
+  "triangles": 2817200,
+  "by_geometry": {
+    "Airframe and cabin": 180976,
+    "Lockers": 131616,
+    "Seats": 1101216
+  },
+  "all_modifiers_applied": true,
+  "tail": {
+    "vertical_stabilizer": true,
+    "left_and_right_horizontal_stabilizers": true,
+    "closed_outward_normals": true
+  }
+}

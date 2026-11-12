@@ -1,0 +1,117 @@
+{
+  "campaign_rules": {
+    "rescue_day": 14
+  },
+  "prologue_rules": {
+    "capacity": 8,
+    "crates": [
+      {
+        "id": "light",
+        "item_id": "flashlight",
+        "quantity": 1,
+        "position": [
+          330,
+          320
+        ]
+      },
+      {
+        "id": "water_a",
+        "item_id": "water",
+        "quantity": 2,
+        "position": [
+          380,
+          560
+        ]
+      },
+      {
+        "id": "food_a",
+        "item_id": "food",
+        "quantity": 2,
+        "position": [
+          590,
+          320
+        ]
+      },
+      {
+        "id": "medkit",
+        "item_id": "medkit",
+        "quantity": 1,
+        "position": [
+          660,
+          560
+        ]
+      },
+      {
+        "id": "water_b",
+        "item_id": "water",
+        "quantity": 2,
+        "position": [
+          850,
+          320
+        ]
+      },
+      {
+        "id": "food_b",
+        "item_id": "food",
+        "quantity": 2,
+        "position": [
+          980,
+          560
+        ]
+      },
+      {
+        "id": "radio",
+        "item_id": "radio",
+        "quantity": 1,
+        "position": [
+          1120,
+          320
+        ]
+      },
+      {
+        "id": "scrap",
+        "item_id": "scrap",
+        "quantity": 3,
+        "position": [
+          1260,
+          560
+        ]
+      },
+      {
+        "id": "water_c",
+        "item_id": "water",
+        "quantity": 2,
+        "position": [
+          1390,
+          320
+        ]
+      },
+      {
+        "id": "food_c",
+        "item_id": "food",
+        "quantity": 2,
+        "position": [
+          1500,
+          560
+        ]
+      }
+    ]
+  },
+  "starting_inventory": {
+    "water": 4,
+    "food": 4,
+    "medkit": 1,
+    "flashlight": 1
+  },
+  "daily_rules": {
+    "hunger_increase": 10,
+    "thirst_increase": 15,
+    "starvation_threshold": 100,
+    "dehydration_threshold": 100,
+    "starvation_damage": 10,
+    "dehydration_damage": 15
+  },
+  "exploration_rules": {
+    "max_trips_per_character": 1
+  }
+}

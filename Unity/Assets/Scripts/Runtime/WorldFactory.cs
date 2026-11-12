@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace SilentAtoll
+{
+    /// <summary>Builds a physical scene around the authored Blender aircraft prefab.</summary>
+    public sealed class WorldFactory : MonoBehaviour
+    {
+        public GameObject aircraftPrefab;
+        public GameObject humanPrefab;
+        public GameObject Aircraft, Island, Avatar, Parachutist, Canopy;
+        public Camera View;
+        public bool InspectTail;
+        public CharacterController Controller;
+        public float Yaw { get; private set; }
+        public float Pitch { get; private set; }
+        public readonly List<GameObject> Supplies = new List<GameObject>();
+        public readonly List<OverheadBin> Bins = new List<OverheadBin>();
+        public static Color Teal = new Color(.045f, .19f, .22f);
+        public static Material Mat(string name, Color color, float metallic = 0)
+        {
+            var value = new Material(Shader.Find("Standard")) { name = name, color = color };
+            value.SetFloat("_Metallic", metallic); value.SetFloat("_Glossiness", .25f); return value;
+        }
+        static GameObject Part(PrimitiveType kind, string name, Transform parent, Vector3 position, Vector3 scale, Material material, bool solid = false)
+        {
+            var go = GameObject.CreatePrimitive(kind); go.name = name; go.transform.SetParent(parent, false);
+            go.transform.localPosition = position; go.transform.localScale = scale; go.GetComponent<Renderer>().sharedMaterial = material;
+            if (!solid) { var collider = go.GetComponent<Collider>(); if (Application.isPlaying) Destroy(collider); else DestroyImmediate(collider); }
+            return go;
+        }
+        public void Build(Catalog catalog)
+        {
+            QualitySettings.antiAliasing = 4; QualitySettings.pixelLightCount = 8;
+            QualitySettings.shadows = ShadowQuality.All; QualitySettings.shadowResolution = ShadowResolution.High; QualitySettings.shadowDistance = 55;
+            var lightObject = new GameObject("Sun"); lightObject.transform.SetParent(transform); lightObject.transform.rotation = Quaternion.Euler(40, -35, 0);
+            var sun = lightObject.AddComponent<Light>(); sun.type = LightType.Directional; sun.intensity = 1.35f; sun.shadows = LightShadows.Soft;
+            RenderSettings.skybox = Resources.Load<Material>("Environment/Sky");
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox; RenderSettings.ambientIntensity = .85f;
+            RenderSettings.ambientLight = new Color(.49f, .57f, .62f); RenderSettings.fog = true; RenderSettings.fogColor = new Color(.51f, .68f, .74f); RenderSettings.fogDensity = .002f;
+            DynamicGI.UpdateEnvironment();
+            var cameraObject = new GameObject("Main Camera"); cameraObject.transform.SetParent(transform); cameraObject.tag = "MainCamera";
+            View = cameraObject.AddComponent<Camera>(); View.fieldOfView = 49; View.farClipPlane = 600;
+            View.backgroundColor = RenderSettings.fogColor; View.clearFlags = CameraClearFlags.Skybox; cameraObject.AddComponent<AudioListener>(); cameraObject.AddComponent<CabinLighting>();
+            Part(PrimitiveType.Plane, "Ocean", transform, new Vector3(0, -7, 0), Vector3.one * 100, Mat("Deep water", new Color(.09f, .32f, .4f)));
+            Aircraft = Instantiate(aircraftPrefab, transform); Aircraft.name = "SilentAtoll Passenger / Authored FBX";
+            foreach (var hinge in Aircraft.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith("OverheadHinge_")))
+            {
+                var bin = hinge.gameObject.AddComponent<OverheadBin>();
+                bin.Initialize(hinge.name, int.Parse(hinge.name.Split('_')[1])); Bins.Add(bin);
+                var door = hinge.GetComponentsInChildren<MeshFilter>().First(m => m.name.StartsWith("OverheadDoor_"));
+                var hitbox = door.gameObject.AddComponent<BoxCollider>(); hitbox.center = door.sharedMesh.bounds.center; hitbox.size = door.sharedMesh.bounds.size;
+            }
+            foreach (var r in Aircraft.GetComponentsInChildren<Renderer>())
+            {
+                string name = r.name;
+                if (name.Contains("Wall_Skin") || name.StartsWith("Cutaway_BinCase_"))
+                {
+                    var collider = r.gameObject.AddComponent<MeshCollider>(); collider.sharedMesh = r.GetComponent<MeshFilter>().sharedMesh;
+                }
+                if (name.Contains("Seat_") && (name.EndsWith("_Base") || name.EndsWith("_Back")) || name.StartsWith("Walkable_CabinFloor") || name.Contains("Wall_Lower") || name.Contains("Bulkhead"))
+                {
+                    var col = r.gameObject.AddComponent<BoxCollider>(); col.center = r.GetComponent<MeshFilter>().sharedMesh.bounds.center; col.size = r.GetComponent<MeshFilter>().sharedMesh.bounds.size;
+                }
+            }
+            // Invisible end caps prevent walking outside the playable fuselage.
+            var blocker = Part(PrimitiveType.Cube, "Cockpit collision", Aircraft.transform, new Vector3(0, 1.6f, 10), new Vector3(5.2f, 3, .2f), Mat("Collider", Color.clear), true); blocker.GetComponent<Renderer>().enabled = false;
+            blocker = Part(PrimitiveType.Cube, "Rear collision", Aircraft.transform, new Vector3(0, 1.6f, -11.6f), new Vector3(5.2f, 3, .2f), Mat("Collider", Color.clear), true); blocker.GetComponent<Renderer>().enabled = false;
+            var crates = (Newtonsoft.Json.Linq.JArray)catalog.Config["prologue_rules"]["crates"];
+            for (int i = 0; i < crates.Count; i++)
+            {
+                var root = new GameObject((string)crates[i]["id"]); root.transform.SetParent(Aircraft.transform); root.transform.localPosition = SurvivalSession.SupplyPosition(i);
+                MakeSupply(root.transform, (string)crates[i]["item_id"]); Supplies.Add(root);
+                root.AddComponent<Collectible>().Index = i;
+                var hitbox = root.AddComponent<BoxCollider>(); hitbox.center = Vector3.up * .28f; hitbox.size = new Vector3(.4f, .6f, .4f);
+            }
+            Avatar = new GameObject("First person controller"); Avatar.transform.SetParent(Aircraft.transform);
+            Controller = Avatar.AddComponent<CharacterController>(); Controller.height = 1.65f; Controller.radius = .23f; Controller.center = new Vector3(0, .84f, 0); Controller.stepOffset = .2f;
+            Controller.skinWidth = .025f;
+            foreach (var col in Avatar.GetComponentsInChildren<Collider>()) col.gameObject.layer = 2;
+            BuildIsland();
+            for (int i = 0; i < 6; i++)
+            {
+                var lamp = new GameObject("Cabin practical light " + i); lamp.transform.SetParent(Aircraft.transform); lamp.transform.localPosition = new Vector3(0, 2.9f, -9 + i * 3.5f);
+                var l = lamp.AddComponent<Light>(); l.type = LightType.Point; l.range = 5; l.intensity = .65f; l.color = new Color(1, .89f, .72f);
+            }
+            var staticMeshes = Aircraft.GetComponentsInChildren<MeshFilter>()
+                .Where(m => m.GetComponentInParent<OverheadBin>() == null)
+                .Select(m => m.gameObject).ToArray();
+            StaticBatchingUtility.Combine(staticMeshes, Aircraft);
+        }
+        void MakeSupply(Transform root, string id)
+        {
+            var blue = Mat("Water bottle", new Color(.16f, .62f, .79f)); var gold = Mat("Supply gold", new Color(.94f, .63f, .24f));
+            var grey = Mat("Metal", new Color(.4f, .47f, .47f), .4f); var red = Mat("Medicine", new Color(.72f, .23f, .17f));
+            var white = Mat("Label", new Color(.88f, .9f, .83f));
+            Part(PrimitiveType.Cube, "Supply tray", root, new Vector3(0, .035f, 0), new Vector3(.46f, .07f, .4f), grey);
+            if (id == "water")
+            {
+                Part(PrimitiveType.Cylinder, "Bottle", root, new Vector3(0, .25f, 0), new Vector3(.22f, .22f, .22f), blue);
+                Part(PrimitiveType.Cylinder, "Cap", root, new Vector3(0, .49f, 0), new Vector3(.12f, .045f, .12f), white);
+            }
+            else if (id == "food")
+            {
+                Part(PrimitiveType.Cylinder, "Tin", root, new Vector3(0, .2f, 0), new Vector3(.3f, .16f, .3f), gold);
+                Part(PrimitiveType.Cylinder, "Lid", root, new Vector3(0, .365f, 0), new Vector3(.31f, .015f, .31f), grey);
+            }
+            else if (id == "medkit")
+            {
+                Part(PrimitiveType.Cube, "First aid case", root, new Vector3(0, .22f, 0), new Vector3(.38f, .3f, .24f), red);
+                Part(PrimitiveType.Cube, "Cross horizontal", root, new Vector3(0, .23f, -.125f), new Vector3(.24f, .07f, .012f), white);
+                Part(PrimitiveType.Cube, "Cross vertical", root, new Vector3(0, .23f, -.13f), new Vector3(.07f, .22f, .012f), white);
+            }
+            else if (id == "flashlight")
+            {
+                Part(PrimitiveType.Cylinder, "Flashlight body", root, new Vector3(0, .2f, 0), new Vector3(.13f, .17f, .13f), grey);
+                Part(PrimitiveType.Cylinder, "Lens", root, new Vector3(0, .39f, 0), new Vector3(.23f, .04f, .23f), gold);
+            }
+            else if (id == "radio")
+            {
+                Part(PrimitiveType.Cube, "Radio", root, new Vector3(0, .23f, 0), new Vector3(.37f, .3f, .2f), grey);
+                Part(PrimitiveType.Cylinder, "Antenna", root, new Vector3(.13f, .57f, 0), new Vector3(.022f, .22f, .022f), white);
+            }
+            else for (int j = 0; j < 3; j++) Part(PrimitiveType.Cube, "Scrap", root, new Vector3((j - 1) * .12f, .13f, 0), new Vector3(.09f, .12f, .35f), grey);
+        }
+        void BuildIsland()
+        {
+            Island = new GameObject("Island landing and camp"); Island.transform.SetParent(transform); Island.transform.position = new Vector3(100, 0, 0);
+            var sand = Mat("Warm sand", new Color(.77f, .66f, .43f)); var grass = Mat("Island green", new Color(.28f, .4f, .27f));
+            Part(PrimitiveType.Sphere, "Shore", Island.transform, new Vector3(0, -1.4f, 0), new Vector3(35, 3.6f, 29), sand, true);
+            Part(PrimitiveType.Sphere, "Hill", Island.transform, new Vector3(-5, .2f, 6), new Vector3(21, 3.2f, 15), grass);
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = i * 2.4f; var position = new Vector3(Mathf.Cos(angle) * (8 + i % 3), .2f, Mathf.Sin(angle) * 8);
+                Part(PrimitiveType.Cylinder, "Palm trunk", Island.transform, position + Vector3.up * 2, new Vector3(.35f, 2, .35f), Mat("Bark", new Color(.37f, .28f, .19f)));
+                for (int branch = 0; branch < 5; branch++)
+                {
+                    float a = branch * 72 * Mathf.Deg2Rad;
+                    var leaf = Part(PrimitiveType.Capsule, "Palm frond", Island.transform, position + new Vector3(Mathf.Sin(a), 4.2f, Mathf.Cos(a)), new Vector3(.48f, 1.45f, .18f), grass);
+                    leaf.transform.rotation = Quaternion.Euler(65, branch * 72, 0);
+                }
+            }
+            var canvas = Mat("Tent canvas", new Color(.63f, .45f, .23f));
+            var tent = Part(PrimitiveType.Cube, "Salvaged canopy", Island.transform, new Vector3(-3, 1.2f, 3), new Vector3(3, .1f, 3.5f), canvas); tent.transform.rotation = Quaternion.Euler(0, 0, 20);
+            for (int i = 0; i < 4; i++)
+            {
+                var person = Instantiate(humanPrefab, Island.transform); person.name = "Survivor " + i; person.transform.localPosition = new Vector3((i - 1.5f) * 1.3f, .4f, 0);
+                person.transform.rotation = Quaternion.Euler(0, 175, 0);
+            }
+            Parachutist = Instantiate(humanPrefab, transform); Parachutist.name = "Parachuting survivor";
+            Canopy = new GameObject("Parachute canopy and suspension lines"); Canopy.transform.SetParent(Parachutist.transform, false);
+            var vertices = new List<Vector3>(); var triangles = new List<int>();
+            for (int ring = 0; ring <= 8; ring++) for (int part = 0; part <= 24; part++)
+            {
+                float a = part * Mathf.PI * 2 / 24, t = ring * Mathf.PI / 16;
+                vertices.Add(new Vector3(Mathf.Cos(a) * Mathf.Sin(t) * 2.8f, 3.2f + Mathf.Cos(t) * 1.3f, Mathf.Sin(a) * Mathf.Sin(t) * 2.8f));
+                if (ring < 8 && part < 24) { int k = ring * 25 + part; triangles.AddRange(new[] { k, k + 25, k + 1, k + 1, k + 25, k + 26 }); }
+            }
+            var mesh = new Mesh { name = "Original parachute canopy" }; mesh.SetVertices(vertices); mesh.SetTriangles(triangles, 0); mesh.RecalculateNormals();
+            Canopy.AddComponent<MeshFilter>().sharedMesh = mesh; Canopy.AddComponent<MeshRenderer>().sharedMaterial = Mat("Rescue orange", new Color(.94f, .56f, .15f));
+            for (int i = 0; i < 8; i++)
+            {
+                var rope = new GameObject("Suspension line").AddComponent<LineRenderer>(); rope.transform.SetParent(Canopy.transform, false); rope.useWorldSpace = false;
+                rope.sharedMaterial = new Material(Shader.Find("Sprites/Default")); rope.startColor = rope.endColor = Color.white; rope.startWidth = rope.endWidth = .025f;
+                rope.positionCount = 2; rope.SetPosition(0, new Vector3(0, 1.2f, 0)); rope.SetPosition(1, new Vector3(Mathf.Cos(i * Mathf.PI / 4) * 2.8f, 3.2f, Mathf.Sin(i * Mathf.PI / 4) * 2.8f));
+            }
+        }
+        public void Show(string phase, bool menu)
+        {
+            bool air = menu || phase == "intro" || phase == "collect";
+            Aircraft.SetActive(air); Island.SetActive(!air); Avatar.SetActive(!menu && phase == "collect");
+            Parachutist.SetActive(!menu && phase == "parachute");
+        }
+        public void PlacePlayer(Vector3 position)
+        {
+            Controller.enabled = false; Avatar.transform.position = position; Controller.enabled = true;
+            Yaw = 180; Pitch = 0;
+        }
+        public void Look(Vector2 delta)
+        {
+            Yaw += delta.x * 2f; Pitch = Mathf.Clamp(Pitch - delta.y * 2f, -75, 75);
+            Avatar.transform.rotation = Quaternion.Euler(0, Yaw, 0);
+        }
+        public void RestoreLook(float yaw, float pitch) { Yaw = yaw; Pitch = Mathf.Clamp(pitch, -75, 75); }
+        public void AimAt(Vector3 target)
+        {
+            var rotation = Quaternion.LookRotation(target - (Avatar.transform.position + Vector3.up * 1.57f)).eulerAngles;
+            Yaw = rotation.y; Pitch = rotation.x > 180 ? rotation.x - 360 : rotation.x;
+        }
+        public void Walk(Vector2 axes, float delta)
+        {
+            Vector3 forward = View.transform.forward; forward.y = 0; forward.Normalize(); Vector3 right = View.transform.right; right.y = 0; right.Normalize();
+            Vector3 direction = Vector3.ClampMagnitude(forward * axes.y + right * axes.x, 1);
+            Controller.Move((direction * 4.2f + Vector3.down * 2) * delta);
+        }
+        public void UpdateCamera(string phase, bool menu, float remaining, float drift)
+        {
+            View.rect = menu && !InspectTail ? new Rect(.38f, 0, .62f, 1) : new Rect(0, 0, 1, 1);
+            if (InspectTail)
+            {
+                View.fieldOfView = 45; View.transform.position = new Vector3(12, 10, -29); View.transform.LookAt(new Vector3(0, 3, -15)); return;
+            }
+            Vector3 target, position;
+            if (menu || phase == "intro") { target = new Vector3(0, 1.4f, -1.3f); float angle = Time.time * .025f; position = new Vector3(30 + Mathf.Sin(angle) * 3, 20, 34); }
+            else if (phase == "collect")
+            {
+                View.nearClipPlane = .035f; View.fieldOfView = 75;
+                View.transform.position = Avatar.transform.position + Vector3.up * 1.57f;
+                View.transform.rotation = Quaternion.Euler(Pitch, Yaw, 0); return;
+            }
+            else if (phase == "parachute") { Parachutist.transform.position = new Vector3(100 + drift, 4 + remaining * 1.35f, 0); target = Parachutist.transform.position + Vector3.down * 1.5f; position = target + new Vector3(13, 8, -19); }
+            else { target = new Vector3(100, 1, 1); position = new Vector3(112, 10, -15); }
+            View.fieldOfView = 49; View.nearClipPlane = .1f;
+            View.transform.position = position; View.transform.LookAt(target);
+        }
+    }
+}

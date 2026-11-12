@@ -1,0 +1,9 @@
+# Unity and upstream asset formats retain their generator-owned whitespace.
+Unity/**/*.meta -whitespace
+Unity/**/*.asset -whitespace
+Unity/**/*.unity -whitespace
+Unity/**/*.mat -whitespace
+Unity/Assets/Resources/Fonts/OFL.txt -whitespace
+SourceArt/Characters/MakeHuman/** -whitespace conflict-marker-size=100
+*.blend binary
+*.fbx binary

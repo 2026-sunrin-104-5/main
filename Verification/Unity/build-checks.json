@@ -1,0 +1,12 @@
+{
+  "unity": "6000.3.19f1",
+  "native_engine_checks": "passed",
+  "macos_build": "passed",
+  "source_polygons": 1413808,
+  "imported_triangles": 2817200,
+  "resolution": [
+    1920,
+    1080
+  ],
+  "python_regression_tests": 97
+}

@@ -1,0 +1,131 @@
+[
+  {
+    "id": "abandoned_house",
+    "name": "버려진 주택",
+    "rolls": {
+      "min": 1,
+      "max": 3
+    },
+    "allow_duplicates": true,
+    "entries": [
+      {
+        "item_id": "water",
+        "weight": 35,
+        "quantity": {
+          "min": 1,
+          "max": 2
+        }
+      },
+      {
+        "item_id": "food",
+        "weight": 30,
+        "quantity": {
+          "min": 1,
+          "max": 2
+        }
+      },
+      {
+        "item_id": "scrap",
+        "weight": 20,
+        "quantity": {
+          "min": 1,
+          "max": 3
+        }
+      },
+      {
+        "item_id": "flashlight",
+        "weight": 10,
+        "quantity": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "item_id": "radio",
+        "weight": 5,
+        "quantity": {
+          "min": 1,
+          "max": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "grocery_store",
+    "name": "폐쇄된 식료품점",
+    "rolls": {
+      "min": 2,
+      "max": 4
+    },
+    "allow_duplicates": true,
+    "entries": [
+      {
+        "item_id": "food",
+        "weight": 50,
+        "quantity": {
+          "min": 1,
+          "max": 3
+        }
+      },
+      {
+        "item_id": "water",
+        "weight": 40,
+        "quantity": {
+          "min": 1,
+          "max": 3
+        }
+      },
+      {
+        "item_id": "scrap",
+        "weight": 10,
+        "quantity": {
+          "min": 1,
+          "max": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "clinic",
+    "name": "무너진 진료소",
+    "rolls": {
+      "min": 1,
+      "max": 2
+    },
+    "allow_duplicates": true,
+    "entries": [
+      {
+        "item_id": "medkit",
+        "weight": 55,
+        "quantity": {
+          "min": 1,
+          "max": 2
+        }
+      },
+      {
+        "item_id": "water",
+        "weight": 25,
+        "quantity": {
+          "min": 1,
+          "max": 2
+        }
+      },
+      {
+        "item_id": "flashlight",
+        "weight": 10,
+        "quantity": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "item_id": "scrap",
+        "weight": 10,
+        "quantity": {
+          "min": 1,
+          "max": 2
+        }
+      }
+    ]
+  }
+]

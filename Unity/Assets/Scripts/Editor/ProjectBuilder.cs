@@ -1,0 +1,206 @@
+using System;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using SilentAtoll;
+
+/// <summary>Creates reviewable Unity assets and validates the native campaign before building.</summary>
+public static class ProjectBuilder
+{
+    const string Model = "Assets/Art/SilentAtollPassenger.fbx";
+    const string Scene = "Assets/Scenes/SilentAtoll.unity";
+    [MenuItem("Silent Atoll/Prepare project and scene")]
+    public static void Prepare()
+    {
+        var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
+        importer.globalScale = 1;
+        importer.useFileScale = true;
+        importer.bakeAxisConversion = true;
+        importer.importCameras = false;
+        importer.importLights = false;
+        importer.importAnimation = false;
+        importer.isReadable = true;
+        importer.SaveAndReimport();
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>(Model);
+        if (model == null) throw new Exception("Aircraft FBX was not imported");
+        Directory.CreateDirectory("Assets/Art/Materials");
+        foreach (string name in new[] { "CabinFabric_Normal", "CabinPlastic_Normal" })
+        {
+            var normalImporter = (TextureImporter)AssetImporter.GetAtPath("Assets/Art/Materials/Textures/" + name + ".png");
+            normalImporter.textureType = TextureImporterType.NormalMap; normalImporter.SaveAndReimport();
+        }
+        foreach (var material in AssetDatabase.LoadAllAssetsAtPath(Model).OfType<Material>())
+        {
+            string path = "Assets/Art/Materials/" + material.name + ".mat";
+            var extracted = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (extracted == null)
+            {
+                extracted = new Material(Shader.Find("Standard")) { name = material.name, color = material.color };
+                extracted.SetFloat("_Glossiness", material.name.Contains("Glass") ? .85f : material.name.Contains("Alloy") ? .75f : .28f);
+                extracted.SetFloat("_Metallic", material.name.Contains("Alloy") ? .8f : material.name.Contains("Fuselage") ? .25f : .05f);
+                AssetDatabase.CreateAsset(extracted, path);
+            }
+            extracted.color = material.color;
+            bool cloth = material.name.Contains("Fabric") || material.name.Contains("Linen") || material.name.Contains("Carpet");
+            if (cloth)
+            {
+                extracted.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Materials/Textures/CabinFabric_Albedo.png");
+                extracted.mainTextureScale = new Vector2(3, 4);
+            }
+            if (cloth || material.name.Contains("Ivory"))
+            {
+                string normalName = cloth ? "CabinFabric_Normal" : "CabinPlastic_Normal";
+                extracted.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Materials/Textures/" + normalName + ".png"));
+                extracted.SetFloat("_BumpScale", cloth ? .6f : .25f); extracted.EnableKeyword("_NORMALMAP");
+            }
+            if (material.name == "Cabin_Light") { extracted.EnableKeyword("_EMISSION"); extracted.SetColor("_EmissionColor", new Color(1, .87f, .62f) * 1.7f); }
+            EditorUtility.SetDirty(extracted);
+            importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), material.name), extracted);
+        }
+        importer.SaveAndReimport();
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var sky = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Environment/Sky.mat");
+        if (sky == null) { sky = new Material(Shader.Find("Skybox/Panoramic")); AssetDatabase.CreateAsset(sky, "Assets/Resources/Environment/Sky.mat"); }
+        sky.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Environment/CloudySky.hdr")); sky.SetFloat("_Exposure", .8f); sky.SetFloat("_Rotation", 95);
+        RenderSettings.skybox = sky; EditorUtility.SetDirty(sky);
+        var root = new GameObject("SILENT ATOLL");
+        var world = root.AddComponent<WorldFactory>();
+        world.aircraftPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Model);
+        var humanImporter = (ModelImporter)AssetImporter.GetAtPath("Assets/Art/Characters/Survivor.fbx");
+        humanImporter.bakeAxisConversion = true; humanImporter.importAnimation = false; humanImporter.SaveAndReimport();
+        foreach (var original in AssetDatabase.LoadAllAssetsAtPath(humanImporter.assetPath).OfType<Material>())
+        {
+            string materialPath = "Assets/Art/Materials/" + original.name + ".mat";
+            var replacement = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (replacement == null) { replacement = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(replacement, materialPath); }
+            replacement.color = Color.white;
+            string texture = original.name == "Survivor_Skin" ? "young_lightskinned_male_diffuse" : original.name == "Survivor_CasualClothing" ? "male_casualsuit01_diffuse" : original.name == "Survivor_WalkingShoes" ? "shoes01_diffuse" : original.name == "Survivor_Hair" ? "short01_diffuse" : null;
+            if (texture != null) replacement.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Characters/Textures/" + texture + ".png");
+            else replacement.color = original.color;
+            string normal = original.name == "Survivor_CasualClothing" ? "male_casualsuit01_normal" : original.name == "Survivor_WalkingShoes" ? "shoes01_normal" : null;
+            if (normal != null)
+            {
+                string texturePath = "Assets/Art/Characters/Textures/" + normal + ".png";
+                var textureImporter = (TextureImporter)AssetImporter.GetAtPath(texturePath); textureImporter.textureType = TextureImporterType.NormalMap; textureImporter.SaveAndReimport();
+                replacement.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath)); replacement.EnableKeyword("_NORMALMAP");
+            }
+            if (original.name == "Survivor_Hair")
+            {
+                replacement.SetFloat("_Mode", 1); replacement.SetInt("_SrcBlend", 1); replacement.SetInt("_DstBlend", 0); replacement.SetInt("_ZWrite", 1);
+                replacement.SetFloat("_Cutoff", .35f); replacement.EnableKeyword("_ALPHATEST_ON"); replacement.renderQueue = 2450;
+            }
+            replacement.SetFloat("_Glossiness", .15f); humanImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), original.name), replacement); EditorUtility.SetDirty(replacement);
+        }
+        humanImporter.SaveAndReimport();
+        world.humanPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Characters/Survivor.fbx");
+        if (world.humanPrefab == null) throw new Exception("Anatomical survivor FBX was not imported");
+        var preview = (GameObject)PrefabUtility.InstantiatePrefab(world.aircraftPrefab);
+        preview.name = "Aircraft editor preview";
+        var game = root.AddComponent<AtollGame>(); game.world = world;
+        Directory.CreateDirectory("Assets/Scenes");
+        EditorSceneManager.SaveScene(scene, Scene);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
+        PlayerSettings.companyName = "Sunrin1045";
+        PlayerSettings.productName = "Silent Atoll";
+        PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.sunrin1045.silentatoll");
+        PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;
+        PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+        PlayerSettings.resizableWindow = true;
+        PlayerSettings.runInBackground = false;
+        PlayerSettings.colorSpace = ColorSpace.Linear;
+        AssetDatabase.SaveAssets();
+        Debug.Log("PREPARE_OK model=" + model.name + " meshes=" + model.GetComponentsInChildren<MeshFilter>().Length);
+    }
+    static void Assert(bool value, string label) { if (!value) throw new Exception("SELF_CHECK: " + label); }
+    static void Reject(Action action, string label)
+    {
+        try { action(); } catch (InvalidOperationException) { return; }
+        throw new Exception("Expected rejection: " + label);
+    }
+    public static void Verify()
+    {
+        var data = new Catalog(); var game = new SurvivalSession(data, 12);
+        Assert(game.Phase == "intro" && game.Stock("water") == 0, "no free aircraft supplies");
+        game.NextScene();
+        game.ToggleBin("OverheadHinge_1_10");
+        Assert((bool)game.State["bins"]["OverheadHinge_1_10"], "overhead locker opens");
+        var crates = (JArray)data.Config["prologue_rules"]["crates"];
+        for (int i = 0; i < 5; i++)
+        {
+            game.SetPosition(SurvivalSession.SupplyPosition(i)); game.Pickup((string)crates[i]["id"]);
+        }
+        Assert(game.BagCount == 8, "backpack capacity");
+        game.SetPosition(SurvivalSession.SupplyPosition(5));
+        string before = game.State.ToString(); Reject(() => game.Pickup((string)crates[5]["id"]), "full backpack");
+        Assert(before == game.State.ToString(), "failed pickup is atomic");
+        string path = Path.Combine(Path.GetTempPath(), "silent-atoll-unity-selfcheck", "slot.json");
+        game.Save(path); var restored = SurvivalSession.Load(data, path);
+        Assert(game.State.ToString() == restored.State.ToString(), "flight save restores exact progress and random stream");
+        game.SetPosition(SurvivalSession.LockerPosition); game.Deposit();
+        Assert(game.BagCount == 0 && game.Stock("water") == 4, "backpack deposit");
+        Reject(() => game.AdvanceDay(), "no camp actions in plane");
+        game.SetPosition(SurvivalSession.ExitPosition); game.Jump();
+        Assert(game.Phase == "parachute", "physical exit handoff");
+        while (game.Phase != "camp") game.Tick(.1f);
+        Assert(game.Stock("flashlight") == 1 && game.Stock("food") == 2, "landed real collected inventory");
+
+        game.State["day"] = 3;
+        game.State["active"] = new JObject { ["event_id"] = "stranger_at_door", ["context"] = new JObject() };
+        int water = game.Stock("water"); string text = game.Choose("give_water");
+        Assert(game.Stock("water") == water - 1, "common item cost applied once");
+        Assert((int)game.State["queue"][0]["execute_day"] == 5, "N day delayed event");
+        Assert(text.Contains("2일 뒤"), "display actual queue effect");
+        game.Save(path); game = SurvivalSession.Load(data, path);
+        game.ContinueEvents(); Resolve(game); game.AdvanceDay(); Resolve(game); game.AdvanceDay();
+        Assert((string)game.Active["event_id"] == "stranger_returns", "saved queued event executes on exact due day");
+        int medical = game.Stock("medkit"); game.Choose("accept_gift");
+        Assert(game.Stock("medkit") == medical + 1, "event material reward"); game.ContinueEvents(); Resolve(game);
+        game.Explore("grocery_store", "Eden");
+        if (game.Active != null) game.Choose("search");
+        if (game.Trip != null)
+        {
+            var selection = new JObject(); int room = (int)game.Trip["capacity"];
+            foreach (var item in ((JObject)game.Trip["found"]).Properties())
+            { int count = Math.Min(room, Math.Min((int)item.Value, (int)data.Items[item.Name]["max_stack"] - game.Stock(item.Name))); selection[item.Name] = count; room -= count; }
+            game.Claim(selection);
+        }
+        Assert(!game.CanExplore("Eden"), "per-person exploration quota");
+        game.State["day"] = 13; game.State["active"] = null;
+        foreach (var p in game.People.Where(p => (string)p["status"] == "alive")) { p["health"] = 100; p["hunger"] = 0; p["thirst"] = 0; }
+        game.AdvanceDay(); Assert(game.Status == "rescued", "rescue ending");
+        before = game.State.ToString(); Reject(game.AdvanceDay, "no actions after rescue"); Assert(before == game.State.ToString(), "ended state remains immutable");
+        game.Save(path); Assert(SurvivalSession.Load(data, path).Status == "rescued", "rescue save");
+        var defeat = new SurvivalSession(data); defeat.State["phase"] = "camp"; defeat.State["day"] = 13;
+        foreach (var p in defeat.People) { p["health"] = 1; p["hunger"] = 100; p["thirst"] = 100; }
+        defeat.AdvanceDay(); Assert(defeat.Status == "game_over", "fatal damage before rescue");
+        Debug.Log("SELF_CHECK_OK: collection, capacity, deposit, atomic rollback, save restore, event rewards/loss, delayed queue, exploration, rescue, defeat");
+    }
+    static void Resolve(SurvivalSession game)
+    {
+        int guard = 0;
+        while (game.Active != null && guard++ < 20)
+        {
+            var choices = (JArray)game.Data.Events[(string)game.Active["event_id"]]["choices"];
+            game.Choose((string)choices.Cast<JObject>().Last(game.ChoiceEnabled)["id"]); game.ContinueEvents();
+        }
+    }
+    [MenuItem("Silent Atoll/Build verified macOS player")]
+    public static void Build()
+    {
+        Prepare(); Verify();
+        var geometry = JObject.Parse(File.ReadAllText(Path.GetFullPath("../SourceArt/Aircraft/GeometryReport.json")));
+        Assert((int)geometry["polygons"] > 900000, "authored aircraft exceeds 900000 actual polygons");
+        long importedTriangles = AssetDatabase.LoadAllAssetsAtPath(Model).OfType<Mesh>().Sum(mesh => (long)mesh.triangles.Length / 3);
+        Assert(importedTriangles >= (long)geometry["triangles"] * .99, "detailed mesh reaches the Unity importer");
+        Debug.Log("GEOMETRY_OK polygons=" + geometry["polygons"] + " imported_triangles=" + importedTriangles);
+        string output = Path.GetFullPath("Builds/macOS/Silent Atoll.app"); Directory.CreateDirectory(Path.GetDirectoryName(output));
+        var result = BuildPipeline.BuildPlayer(new[] { Scene }, output, BuildTarget.StandaloneOSX, BuildOptions.Development);
+        if (result.summary.result != BuildResult.Succeeded) throw new Exception("Player build failed: " + result.summary.result);
+        Debug.Log("BUILD_OK " + output);
+    }
+}
