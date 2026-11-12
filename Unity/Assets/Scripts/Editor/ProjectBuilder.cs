@@ -99,6 +99,32 @@ public static class ProjectBuilder
         humanImporter.SaveAndReimport();
         world.humanPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Characters/Survivor.fbx");
         if (world.humanPrefab == null) throw new Exception("Anatomical survivor FBX was not imported");
+        const string islandPath = "Assets/Art/Island/TropicalIsland.fbx";
+        var islandImporter = (ModelImporter)AssetImporter.GetAtPath(islandPath);
+        if (islandImporter == null) throw new Exception("Run tools/import_island.py before preparing the project");
+        islandImporter.bakeAxisConversion = true; islandImporter.importAnimation = false;
+        islandImporter.importCameras = false; islandImporter.importLights = false; islandImporter.isReadable = true;
+        islandImporter.SaveAndReimport();
+        foreach (string materialName in new[] { "Island_Terrain", "Island_Greenery", "Island_treewood", "Island_rock_001" })
+        {
+            string path = "Assets/Art/Island/" + materialName + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null) { material = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(material, path); }
+            material.color = materialName == "Island_Greenery" ? new Color(.13f, .28f, .055f)
+                : materialName == "Island_treewood" ? new Color(.25f, .16f, .08f)
+                : materialName == "Island_rock_001" ? new Color(.42f, .4f, .35f) : Color.white;
+            material.SetFloat("_Glossiness", .1f);
+            if (materialName == "Island_Terrain")
+            {
+                material.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Island/Terrain.jpg");
+                material.color = Color.white;
+            }
+            material.enableInstancing = true; EditorUtility.SetDirty(material);
+            islandImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), materialName), material);
+        }
+        islandImporter.SaveAndReimport();
+        world.islandPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(islandPath);
+        if (world.islandPrefab == null) throw new Exception("Island FBX was not imported");
         var preview = (GameObject)PrefabUtility.InstantiatePrefab(world.aircraftPrefab);
         preview.name = "Aircraft editor preview";
         var game = root.AddComponent<AtollGame>(); game.world = world;
@@ -198,6 +224,13 @@ public static class ProjectBuilder
         long importedTriangles = AssetDatabase.LoadAllAssetsAtPath(Model).OfType<Mesh>().Sum(mesh => (long)mesh.triangles.Length / 3);
         Assert(importedTriangles >= (long)geometry["triangles"] * .99, "detailed mesh reaches the Unity importer");
         Debug.Log("GEOMETRY_OK polygons=" + geometry["polygons"] + " imported_triangles=" + importedTriangles);
+        var island = JObject.Parse(File.ReadAllText("Assets/Art/Island/ImportReport.json"));
+        var islandMeshes = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Island/TropicalIsland.fbx").OfType<Mesh>().ToArray();
+        long islandTriangles = islandMeshes.Sum(mesh => (long)mesh.triangles.Length / 3);
+        Assert(islandTriangles >= (long)island["total_triangles"] * .99, "supplied island geometry imported");
+        Assert(islandMeshes.Any(mesh => mesh.name.Contains("Island_Terrain") && mesh.uv.Length == mesh.vertexCount), "island terrain UVs retained");
+        Assert(AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Island/Island_Terrain.mat").mainTexture != null, "island terrain texture connected");
+        Debug.Log("ISLAND_IMPORT_OK triangles=" + islandTriangles + " terrain_uvs=true texture=true");
         string output = Path.GetFullPath("Builds/macOS/Silent Atoll.app"); Directory.CreateDirectory(Path.GetDirectoryName(output));
         var result = BuildPipeline.BuildPlayer(new[] { Scene }, output, BuildTarget.StandaloneOSX, BuildOptions.Development);
         if (result.summary.result != BuildResult.Succeeded) throw new Exception("Player build failed: " + result.summary.result);

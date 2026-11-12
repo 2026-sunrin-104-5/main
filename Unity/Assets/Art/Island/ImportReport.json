@@ -1,0 +1,17 @@
+{
+  "source": "assets/island/ISLAND3.blend",
+  "author": "nathanferguson",
+  "license": "CC BY 3.0",
+  "metres_per_source_unit": 12,
+  "terrain_vertices": 9312,
+  "terrain_triangles": 18240,
+  "vegetation_instances": {
+    "palm_lo": 30,
+    "tree_lo": 45,
+    "bush_lo": 40,
+    "fern_lo": 40,
+    "grass_lo": 90,
+    "rock_1": 50
+  },
+  "total_triangles": 677345
+}

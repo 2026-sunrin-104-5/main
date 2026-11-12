@@ -8,5 +8,13 @@
     1920,
     1080
   ],
-  "python_regression_tests": 97
+  "python_regression_tests": 97,
+  "island": {
+    "source": "assets/island/ISLAND3.blend",
+    "imported_triangles": 677345,
+    "terrain_uvs": true,
+    "terrain_texture": true,
+    "landing_grounded": true,
+    "map_view": "verified screenshot"
+  }
 }

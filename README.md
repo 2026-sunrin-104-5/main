@@ -17,6 +17,7 @@ macOS 빌드는 `Unity/Builds/macOS/Silent Atoll.app`에 생성됩니다. 빌드
 - **탈출:** 기내 뒤쪽 비상구 가까이에서 **F**를 누릅니다. 현재 수집 시간은 45초이며, 시간이 끝나면 자동 탈출합니다. 직접 수집·반입한 물자만 섬으로 이어집니다.
 - **낙하산:** A / D 또는 좌우 방향키로 조종합니다. 도입·착륙 컷신은 Enter로 넘길 수 있습니다.
 - **야영지:** 배급·치료, 하루 한 번의 생존자별 탐사, 사건 선택, 운반량에 따른 물자 회수, 일지·이벤트 큐 확인을 할 수 있습니다. 허기와 갈증은 낮을수록 좋습니다. 14일째 아침까지 한 명 이상 살아남으면 구조됩니다.
+- **섬 지도:** 야영지의 **섬 지도 보기**로 전체 지형을 확인합니다. 돌아가기 또는 Esc로 야영지 화면에 복귀합니다.
 - **저장:** 행동 직후, 비행 중에는 1초마다 자동 저장합니다. Esc는 저장 후 메인입니다. 창이 비활성화되면 수집 타이머가 멈춥니다. F11은 전체 화면 전환입니다.
 
 저장 위치는 Unity의 `Application.persistentDataPath/unity-slot-v2.json`입니다. 실행 파일에 `-save-dir /원하는/폴더`를 전달하면 독립된 슬롯을 사용합니다. 기존 Python 세이브와는 구분됩니다.
@@ -26,6 +27,7 @@ macOS 빌드는 `Unity/Builds/macOS/Silent Atoll.app`에 생성됩니다. 빌드
 현재 비행기 모델은 **1,383,968폴리곤 / 2,773,312삼각형**이며 모든 형상 변형이 적용된 수치입니다. 둥근 기수·개별 조종석 창틀, 좌석 곡면·봉제선·포켓, 곡면 수납함 문·경첩, 독서등·송풍구, 창문 프레임과 갤리 장비가 포함됩니다.
 
 - `SourceArt/Aircraft/SilentAtollPassenger.blend`: 직접 만든 비행기 원본. 곡면 동체, 날개 단면, 팬 블레이드, 108석 기내, 경첩 수납함을 개별 편집할 수 있습니다. 최종 적용 메시의 폴리곤·삼각형 수는 `SourceArt/Aircraft/GeometryReport.json`에 기록되며, 빌드 시 실제 폴리곤이 90만 개를 초과하는지와 Unity에 전부 들어왔는지 검증합니다.
+- `assets/island/ISLAND3.blend`: 사용자가 제공한 Tropical Island 원본(nathanferguson, CC BY 3.0). 지형·UV·텍스처와 식생 메시를 사용합니다. `tools/import_island.py`를 Blender에서 실행하면 `Unity/Assets/Art/Island/`의 FBX와 재질용 텍스처를 갱신합니다. 레거시 식생 파티클은 간소화한 메시로 재배치하며, 착륙·야영지는 실제 지형 충돌로 찾은 평탄한 해안에 놓입니다.
 - `Unity/Assets/Art/SilentAtollPassenger.fbx`: Unity용 비행기 모델.
 - `SourceArt/Characters/`: 인체 베이스·의복과 수정된 캐릭터 원본. 외부 CC0 자산의 출처와 라이선스는 `THIRD_PARTY_ASSETS.md`에 기록합니다.
 - `data/*.jsonc`: 기존 생존 데이터의 원본. `.venv/bin/python tools/export_unity_content.py`로 검증 후 Unity 리소스를 갱신합니다.

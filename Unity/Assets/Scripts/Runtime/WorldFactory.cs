@@ -10,6 +10,12 @@ namespace SilentAtoll
     {
         public GameObject aircraftPrefab;
         public GameObject humanPrefab;
+        public GameObject islandPrefab;
+        public Vector3 CampPosition { get; private set; }
+        public bool InspectIsland, MapView;
+        MeshCollider islandGround;
+        Bounds islandBounds;
+        Transform ocean;
         public GameObject Aircraft, Island, Avatar, Parachutist, Canopy;
         public Camera View;
         public bool InspectTail;
@@ -45,7 +51,7 @@ namespace SilentAtoll
             var cameraObject = new GameObject("Main Camera"); cameraObject.transform.SetParent(transform); cameraObject.tag = "MainCamera";
             View = cameraObject.AddComponent<Camera>(); View.fieldOfView = 49; View.farClipPlane = 600;
             View.backgroundColor = RenderSettings.fogColor; View.clearFlags = CameraClearFlags.Skybox; cameraObject.AddComponent<AudioListener>(); cameraObject.AddComponent<CabinLighting>();
-            Part(PrimitiveType.Plane, "Ocean", transform, new Vector3(0, -7, 0), Vector3.one * 100, Mat("Deep water", new Color(.09f, .32f, .4f)));
+            ocean = Part(PrimitiveType.Plane, "Ocean", transform, new Vector3(0, -7, 0), Vector3.one * 100, Mat("Deep water", new Color(.09f, .32f, .4f))).transform;
             Aircraft = Instantiate(aircraftPrefab, transform); Aircraft.name = "SilentAtoll Passenger / Authored FBX";
             foreach (var hinge in Aircraft.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith("OverheadHinge_")))
             {
@@ -129,26 +135,39 @@ namespace SilentAtoll
         void BuildIsland()
         {
             Island = new GameObject("Island landing and camp"); Island.transform.SetParent(transform); Island.transform.position = new Vector3(100, 0, 0);
-            var sand = Mat("Warm sand", new Color(.77f, .66f, .43f)); var grass = Mat("Island green", new Color(.28f, .4f, .27f));
-            Part(PrimitiveType.Sphere, "Shore", Island.transform, new Vector3(0, -1.4f, 0), new Vector3(35, 3.6f, 29), sand, true);
-            Part(PrimitiveType.Sphere, "Hill", Island.transform, new Vector3(-5, .2f, 6), new Vector3(21, 3.2f, 15), grass);
-            for (int i = 0; i < 12; i++)
-            {
-                float angle = i * 2.4f; var position = new Vector3(Mathf.Cos(angle) * (8 + i % 3), .2f, Mathf.Sin(angle) * 8);
-                Part(PrimitiveType.Cylinder, "Palm trunk", Island.transform, position + Vector3.up * 2, new Vector3(.35f, 2, .35f), Mat("Bark", new Color(.37f, .28f, .19f)));
-                for (int branch = 0; branch < 5; branch++)
+            if (islandPrefab == null) throw new InvalidOperationException("Tropical island prefab is missing");
+            var landscape = Instantiate(islandPrefab, Island.transform); landscape.name = "Tropical Island by nathanferguson";
+            var terrain = landscape.GetComponentsInChildren<MeshFilter>().Single(m => m.name == "Island_Terrain");
+            islandGround = terrain.gameObject.AddComponent<MeshCollider>(); islandGround.sharedMesh = terrain.sharedMesh;
+            islandBounds = terrain.GetComponent<Renderer>().bounds;
+            Physics.SyncTransforms();
+            float score = float.MaxValue;
+            // Find dry, nearly level coastal ground with a clear view inland.
+            for (float x = islandBounds.min.x + 8; x < islandBounds.max.x - 8; x += 2)
+                for (float z = islandBounds.min.z + 8; z < islandBounds.center.z; z += 2)
                 {
-                    float a = branch * 72 * Mathf.Deg2Rad;
-                    var leaf = Part(PrimitiveType.Capsule, "Palm frond", Island.transform, position + new Vector3(Mathf.Sin(a), 4.2f, Mathf.Cos(a)), new Vector3(.48f, 1.45f, .18f), grass);
-                    leaf.transform.rotation = Quaternion.Euler(65, branch * 72, 0);
+                    if (!GroundAt(new Vector3(x, 0, z), out var hit) || hit.point.y < 1 || hit.point.y > 7 || hit.normal.y < .98f) continue;
+                    bool flat = true;
+                    foreach (var offset in new[] { new Vector3(4,0,0), new Vector3(-4,0,0), new Vector3(0,0,4), new Vector3(0,0,-4) })
+                        if (!GroundAt(hit.point + offset, out var edge) || Mathf.Abs(edge.point.y - hit.point.y) > .6f) flat = false;
+                    float candidate = Mathf.Abs(hit.point.y - 2) * 3 + Mathf.Abs(x - islandBounds.center.x) * .04f + (z-islandBounds.min.z) * .03f;
+                    if (flat && candidate < score) { score = candidate; CampPosition = hit.point; }
                 }
-            }
+            if (score == float.MaxValue) throw new InvalidOperationException("No safe dry landing clearing exists on the imported island");
             var canvas = Mat("Tent canvas", new Color(.63f, .45f, .23f));
-            var tent = Part(PrimitiveType.Cube, "Salvaged canopy", Island.transform, new Vector3(-3, 1.2f, 3), new Vector3(3, .1f, 3.5f), canvas); tent.transform.rotation = Quaternion.Euler(0, 0, 20);
+            var tent = Part(PrimitiveType.Cube, "Salvaged canopy", Island.transform, CampPosition - Island.transform.position + new Vector3(-3, 1.8f, 3), new Vector3(3, .1f, 3.5f), canvas); tent.transform.rotation = Quaternion.Euler(0, 0, 20);
+            foreach (float x in new[] { -1.2f, 1.2f }) foreach (float z in new[] { -1.4f, 1.4f })
+            {
+                Vector3 top = CampPosition + new Vector3(-3 + x, 1.8f + x * Mathf.Tan(20 * Mathf.Deg2Rad), 3 + z);
+                if (GroundAt(top, out var foot))
+                    Part(PrimitiveType.Cylinder, "Canopy support", Island.transform, (top + foot.point) * .5f - Island.transform.position,
+                        new Vector3(.07f, (top.y-foot.point.y)*.5f, .07f), Mat("Salvaged wood", new Color(.28f,.19f,.1f)));
+            }
             for (int i = 0; i < 4; i++)
             {
-                var person = Instantiate(humanPrefab, Island.transform); person.name = "Survivor " + i; person.transform.localPosition = new Vector3((i - 1.5f) * 1.3f, .4f, 0);
-                person.transform.rotation = Quaternion.Euler(0, 175, 0);
+                var person = Instantiate(humanPrefab, Island.transform); person.name = "Survivor " + i; person.transform.position = CampPosition + new Vector3((i - 1.5f) * 1.3f, 0, 0);
+                if (GroundAt(person.transform.position, out var ground)) person.transform.position = ground.point + Vector3.up * .02f;
+                person.transform.rotation = Quaternion.Euler(0, 25, 0);
             }
             Parachutist = Instantiate(humanPrefab, transform); Parachutist.name = "Parachuting survivor";
             Canopy = new GameObject("Parachute canopy and suspension lines"); Canopy.transform.SetParent(Parachutist.transform, false);
@@ -168,9 +187,15 @@ namespace SilentAtoll
                 rope.positionCount = 2; rope.SetPosition(0, new Vector3(0, 1.2f, 0)); rope.SetPosition(1, new Vector3(Mathf.Cos(i * Mathf.PI / 4) * 2.8f, 3.2f, Mathf.Sin(i * Mathf.PI / 4) * 2.8f));
             }
         }
+        public bool GroundAt(Vector3 point, out RaycastHit hit)
+        {
+            return islandGround.Raycast(new Ray(new Vector3(point.x, islandBounds.max.y + 100, point.z), Vector3.down), out hit, islandBounds.size.y + 200);
+        }
+        public bool LandingIsGrounded => GroundAt(CampPosition, out var hit) && hit.point.y > .5f && Vector3.Distance(hit.point, CampPosition) < .1f;
         public void Show(string phase, bool menu)
         {
             bool air = menu || phase == "intro" || phase == "collect";
+            ocean.position = new Vector3(0, air ? -7 : 0, 0);
             Aircraft.SetActive(air); Island.SetActive(!air); Avatar.SetActive(!menu && phase == "collect");
             Parachutist.SetActive(!menu && phase == "parachute");
         }
@@ -199,6 +224,12 @@ namespace SilentAtoll
         public void UpdateCamera(string phase, bool menu, float remaining, float drift)
         {
             View.rect = menu && !InspectTail && InspectNose == 0 ? new Rect(.38f, 0, .62f, 1) : new Rect(0, 0, 1, 1);
+            if (InspectIsland || MapView)
+            {
+                View.fieldOfView = 49; View.rect = new Rect(0, 0, 1, 1);
+                View.transform.position = islandBounds.center + new Vector3(145, 120, -165);
+                View.transform.LookAt(islandBounds.center); return;
+            }
             if (InspectNose != 0)
             {
                 View.fieldOfView = 40;
@@ -225,8 +256,8 @@ namespace SilentAtoll
                 View.transform.position = Avatar.transform.position + Vector3.up * 1.57f;
                 View.transform.rotation = Quaternion.Euler(Pitch, Yaw, 0); return;
             }
-            else if (phase == "parachute") { Parachutist.transform.position = new Vector3(100 + drift, 4 + remaining * 1.35f, 0); target = Parachutist.transform.position + Vector3.down * 1.5f; position = target + new Vector3(13, 8, -19); }
-            else { target = new Vector3(100, 1, 1); position = new Vector3(112, 10, -15); }
+            else if (phase == "parachute") { Parachutist.transform.position = CampPosition + new Vector3(drift, 4 + remaining * 1.35f, 0); target = Parachutist.transform.position + Vector3.down * 1.5f; position = target + new Vector3(13, 8, -19); }
+            else { target = CampPosition + Vector3.up; position = target + new Vector3(12, 9, -16); }
             View.fieldOfView = 49; View.nearClipPlane = .1f;
             View.transform.position = position; View.transform.LookAt(target);
         }

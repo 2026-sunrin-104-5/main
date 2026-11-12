@@ -22,7 +22,7 @@ namespace SilentAtoll
         Texture2D buttonTexture, hoverTexture;
         string savePath;
         bool qaMode;
-        bool inventoryOpen;
+        bool inventoryOpen, islandView;
         bool hideInterface;
         double frameSeconds;
         long frameCount;
@@ -59,7 +59,7 @@ namespace SilentAtoll
         public void StartNew(uint seed = 0)
         {
             Session = new SurvivalSession(data, seed == 0 ? unchecked((uint)DateTime.UtcNow.Ticks) : seed);
-            menu = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
+            menu = false; islandView = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
             world.PlacePlayer(Session.Position); Save(); RefreshSupplies();
         }
         void Continue()
@@ -114,10 +114,12 @@ namespace SilentAtoll
             string phase = Session?.Phase ?? "intro";
             bool captureMouse = !menu && error.Length == 0 && phase == "collect" && !inventoryOpen && Application.isFocused;
             Cursor.lockState = captureMouse ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !captureMouse;
+            world.MapView = !menu && phase == "camp" && islandView;
             world.Show(phase, menu);
             world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], drift);
             if (Input.GetKeyDown(KeyCode.F11)) Screen.fullScreen = !Screen.fullScreen;
             if (menu || error.Length > 0 || Session == null) return;
+            if (Input.GetKeyDown(KeyCode.Escape) && islandView) { islandView = false; return; }
             if (Input.GetKeyDown(KeyCode.Escape)) { Execute(() => { Session.SetPosition(world.Avatar.transform.position); Save(); menu = true; }); return; }
             if (Session.Status != "playing") return;
             if (phase == "collect")
@@ -185,6 +187,7 @@ namespace SilentAtoll
             if (Button(95, 700, 520, "게임 종료")) Application.Quit();
             Text(95, 855, 550, 120, "비행기에서 물자를 챙기고\n낙하산으로 탈출해 섬에서 살아남으세요.", 25, Paper);
             Text(95, 1000, 550, 50, "1920 × 1080  /  F11 전체 화면", 20, new Color(.6f, .7f, .7f));
+            Text(800, 1010, 1050, 50, "Tropical Island · nathanferguson · CC BY 3.0 · Blend Swap #58925", 18, Paper);
             if (notice.Length > 0) Text(800, 930, 1000, 100, notice, 24, Paper);
             if (overwrite)
             {
@@ -238,6 +241,15 @@ namespace SilentAtoll
         }
         void DrawCamp()
         {
+            if (islandView)
+            {
+                Box(40, 35, 1840, 110, Ink);
+                Text(90, 65, 1250, 70, "섬 지도 / 해변 착륙지와 중앙 산지", 36, Paper, true);
+                if (Button(1450, 58, 360, "야영지로 돌아가기")) islandView = false;
+                Box(40, 945, 1840, 100, Ink);
+                Text(90, 970, 1650, 60, "Tropical Island · nathanferguson · CC BY 3.0 / ESC: 야영지로", 24, Paper);
+                return;
+            }
             Box(40, 35, 1840, 1010, Paper);
             Text(90, 70, 1200, 80, $"DAY {Session.Day:00}  /  해변 야영지", 48, Ink, true);
             Text(95, 158, 1650, 55, $"구조선 도착까지 {Mathf.Max(0, 14 - Session.Day)}일 · 허기와 갈증은 낮을수록 좋습니다 · 행동 후 자동 저장", 25, Muted);
@@ -248,6 +260,7 @@ namespace SilentAtoll
                 if (Button(1230, 850, 520, "기록을 남기고 메인으로")) Execute(() => menu = true); return;
             }
             for (int i = 0; i < Tabs.Length; i++) if (Button(90 + i * 260, 235, 245, Names[i], Session.CanAct && outcome.Length == 0, tab == Tabs[i])) { tab = Tabs[i]; scroll = Vector2.zero; }
+            if (Button(1430, 235, 400, "섬 지도 보기")) islandView = true;
             Box(1430, 330, 400, 555, Ink); Text(1460, 355, 340, 60, "공동 물자", 33, Paper, true);
             int row = 0;
             foreach (var item in data.Items) { Text(1460, 440 + row * 58, 345, 55, $"{item.Value["name"]}    {Session.Stock(item.Key):00}", 28, Paper); row++; }
@@ -400,8 +413,15 @@ namespace SilentAtoll
             yield return null; yield return Capture(directory, "04-parachute");
             while (Session.Phase == "parachute" || Session.Phase == "landing") yield return null;
             yield return Capture(directory, "05-camp"); Save();
+            hideInterface = true; yield return Capture(directory, "06-island-camp");
+            world.InspectIsland = true; yield return null; yield return Capture(directory, "07-island-overview");
+            world.InspectIsland = false; hideInterface = false;
+            islandView = true; yield return null; yield return Capture(directory, "08-island-map-ui");
+            islandView = false;
+            bool islandGrounded = world.LandingIsGrounded;
+            if (!islandGrounded) error = "Imported island landing is not grounded";
             bool success = error.Length == 0 && Session.Phase == "camp" && Session.Stock("water") == 2 && Session.Stock("food") == 2 && Session.Stock("flashlight") == 1 && world.Avatar.transform.position.y > .3f && !locker.IsOpen;
-            File.WriteAllText(Path.Combine(directory, "playthrough.json"), new JObject { ["success"] = success, ["phase"] = Session.Phase, ["inventory"] = Session.Inventory.DeepClone(), ["position"] = Session.State["position"].DeepClone(), ["error"] = error, ["average_fps"] = Math.Round(frameCount / Math.Max(frameSeconds, .001), 1) }.ToString());
+            File.WriteAllText(Path.Combine(directory, "playthrough.json"), new JObject { ["success"] = success, ["phase"] = Session.Phase, ["inventory"] = Session.Inventory.DeepClone(), ["position"] = Session.State["position"].DeepClone(), ["error"] = error, ["island_grounded"] = islandGrounded, ["camp_position"] = new JArray(world.CampPosition.x, world.CampPosition.y, world.CampPosition.z), ["average_fps"] = Math.Round(frameCount / Math.Max(frameSeconds, .001), 1) }.ToString());
             Application.Quit(success ? 0 : 3);
         }
     }
