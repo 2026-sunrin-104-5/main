@@ -7,16 +7,17 @@
     "food": 2
   },
   "position": [
-    -0.224561825,
-    0.5700017,
-    -10.02618
+    -0.2237754,
+    0.570001841,
+    -10.0207
   ],
   "error": "",
+  "landing_blackout": true,
   "island_grounded": true,
   "camp_position": [
     117.999992,
     1.75209188,
     -53.99999
   ],
-  "average_fps": 99.8
+  "average_fps": 96.2
 }

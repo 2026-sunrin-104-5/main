@@ -96,13 +96,13 @@ namespace SilentAtoll
             if ((float)State["remaining"] > 0) return;
             if (Phase == "intro") NextScene();
             else if (Phase == "collect") Jump(false);
-            else if (Phase == "parachute") { State["phase"] = "landing"; State["remaining"] = 5f; }
+            else if (Phase == "parachute") { State["phase"] = "landing"; State["remaining"] = LandingCut.BlackHoldSeconds; }
             else NextScene();
         }
         public void NextScene()
         {
             if (Phase == "intro") { State["phase"] = "collect"; State["remaining"] = CollectionSeconds; }
-            else if (Phase == "landing") { State["phase"] = "camp"; Record("landed"); }
+            else if (Phase == "landing" && (float)State["remaining"] <= 0) { State["phase"] = "camp"; Record("landed"); }
         }
         public void Pickup(string crateId)
         {

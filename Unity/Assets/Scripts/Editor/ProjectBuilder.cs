@@ -172,6 +172,12 @@ public static class ProjectBuilder
         Reject(() => game.AdvanceDay(), "no camp actions in plane");
         game.SetPosition(SurvivalSession.ExitPosition); game.Jump();
         Assert(game.Phase == "parachute", "physical exit handoff");
+        while (game.Phase == "parachute") game.Tick(.1f);
+        Assert(game.Phase == "landing" && (float)game.State["remaining"] > 2, "emergency landing holds black before camp");
+        before = game.State.ToString(); game.NextScene();
+        Assert(before == game.State.ToString(), "landing cannot be skipped with a stale continue input");
+        game.Save(path); game = SurvivalSession.Load(data, path);
+        Assert(game.State.ToString() == before, "blackout save restores exact landing time and inventory");
         while (game.Phase != "camp") game.Tick(.1f);
         Assert(game.Stock("flashlight") == 1 && game.Stock("food") == 2, "landed real collected inventory");
 

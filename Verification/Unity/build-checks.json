@@ -16,5 +16,12 @@
     "terrain_texture": true,
     "landing_grounded": true,
     "map_view": "verified screenshot"
+  },
+  "emergency_landing": {
+    "blackout_hold_seconds": 2.6,
+    "camp_reveal_seconds": 1.15,
+    "blackout_pixels": "verified black",
+    "automatic_camp_start": true,
+    "blackout_save_restore": "passed"
   }
 }

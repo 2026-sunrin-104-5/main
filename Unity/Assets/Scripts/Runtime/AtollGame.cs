@@ -22,6 +22,7 @@ namespace SilentAtoll
         Texture2D buttonTexture, hoverTexture;
         string savePath;
         bool qaMode;
+        LandingCut landingCut;
         bool inventoryOpen, islandView;
         bool hideInterface;
         double frameSeconds;
@@ -45,6 +46,7 @@ namespace SilentAtoll
             font = Resources.Load<Font>("Fonts/NotoSansKR"); data = new Catalog();
             savePath = Path.Combine(Argument("-save-dir", Application.persistentDataPath), "unity-slot-v2.json");
             buttonTexture = Solid(Ink); hoverTexture = Solid(Gold);
+            landingCut = gameObject.AddComponent<LandingCut>();
             world.Build(data); RefreshContinue();
             if (Environment.GetCommandLineArgs().Contains("-qa-playthrough")) StartCoroutine(Playthrough());
         }
@@ -114,6 +116,7 @@ namespace SilentAtoll
             string phase = Session?.Phase ?? "intro";
             bool captureMouse = !menu && error.Length == 0 && phase == "collect" && !inventoryOpen && Application.isFocused;
             Cursor.lockState = captureMouse ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !captureMouse;
+            landingCut.Observe(menu ? "menu" : phase, Application.isFocused || qaMode ? Time.deltaTime : 0);
             world.MapView = !menu && phase == "camp" && islandView;
             world.Show(phase, menu);
             world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], drift);
@@ -133,7 +136,7 @@ namespace SilentAtoll
                 if (Input.GetKeyDown(KeyCode.F)) Execute(() => Session.Jump());
             }
             if (phase == "parachute") drift = Mathf.Clamp(drift + Input.GetAxisRaw("Horizontal") * Time.deltaTime * 3, -7, 7);
-            if ((phase == "intro" || phase == "landing") && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))) Execute(Session.NextScene);
+            if (phase == "intro" && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))) Execute(Session.NextScene);
             if (Application.isFocused || Application.isBatchMode || qaMode)
             {
                 Session.Tick(Time.deltaTime); saveElapsed += Time.deltaTime;
@@ -166,9 +169,20 @@ namespace SilentAtoll
             if (menu) DrawMenu();
             else if (Session != null)
             {
+                bool previous = GUI.enabled;
+                GUI.enabled = previous && landingCut.Alpha(Session.Phase, (float)Session.State["remaining"]) < .01f;
                 if (Session.Phase == "collect") DrawCollection();
                 else if (Session.Phase == "camp") DrawCamp();
                 else DrawCinematic();
+                GUI.enabled = previous;
+                float cover = landingCut.Alpha(Session.Phase, (float)Session.State["remaining"]);
+                if (cover > 0)
+                {
+                    // Cover the physical screen, including letterbox margins.
+                    Matrix4x4 previousMatrix = GUI.matrix; GUI.matrix = Matrix4x4.identity;
+                    Box(0, 0, Screen.width, Screen.height, new Color(0, 0, 0, cover));
+                    GUI.matrix = previousMatrix;
+                }
             }
             if (error.Length > 0)
             {
@@ -199,12 +213,13 @@ namespace SilentAtoll
         }
         void DrawCinematic()
         {
+            if (Session.Phase == "landing") return;
             Box(0, 0, 1920, 120, Ink); Box(0, 850, 1920, 230, Ink);
             Text(90, 40, 1000, 60, "SILENT ATOLL  /  PROLOGUE", 28, Gold, true);
             string heading = Session.Phase == "intro" ? "엔진이 멈췄다." : Session.Phase == "parachute" ? "바람을 따라, 섬으로" : "모래 위에, 네 개의 발자국.";
-            string caption = Session.Phase == "intro" ? "기체가 고도를 잃고 있습니다. 필요한 물자를 챙겨 탈출하세요." : Session.Phase == "parachute" ? "A / D 또는 방향키로 낙하산을 조종하세요. 가방 속 물자는 안전합니다." : "네 사람은 해변에서 다시 만났습니다. 가져온 물자로 생존을 시작합니다.";
+            string caption = Session.Phase == "intro" ? "기체가 고도를 잃고 있습니다. 필요한 물자를 챙겨 탈출하세요." : Session.Phase == "parachute" ? "A / D로 바람을 버티세요. 어디든, 살아서 내려가야 합니다." : "네 사람은 해변에서 다시 만났습니다. 가져온 물자로 생존을 시작합니다.";
             Text(95, 880, 1350, 80, heading, 47, Paper, true); Text(95, 970, 1350, 70, caption, 26, Paper);
-            if (Session.Phase != "parachute" && Button(1450, 930, 370, Session.Phase == "intro" ? "기내로 이동 →" : "야영지로 이동 →")) Execute(Session.NextScene);
+            if (Session.Phase == "intro" && Button(1450, 930, 370, "기내로 이동 →")) Execute(Session.NextScene);
         }
         void DrawCollection()
         {
@@ -411,7 +426,25 @@ namespace SilentAtoll
             yield return WalkTo(new Vector3(0, .6f, -10.1f)); Execute(Session.Deposit);
             yield return WalkTo(new Vector3(-.4f, .6f, -10.1f)); Execute(() => Session.Jump());
             yield return null; yield return Capture(directory, "04-parachute");
-            while (Session.Phase == "parachute" || Session.Phase == "landing") yield return null;
+            while (Session.Phase == "parachute" && (float)Session.State["remaining"] > .9f) yield return null;
+            string transitionFrames = Path.Combine(directory, "landing-frames"); Directory.CreateDirectory(transitionFrames);
+            int transitionFrame = 0; bool capturedBlack = false, capturedReveal = false;
+            do
+            {
+                yield return Capture(transitionFrames, (transitionFrame++).ToString("000"));
+                if (Session.Phase == "landing" && !capturedBlack)
+                {
+                    yield return Capture(directory, "04a-landing-blackout"); capturedBlack = true;
+                    string beforeLanding = Session.State.ToString(); Session.Save(savePath);
+                    var restoredLanding = SurvivalSession.Load(data, savePath);
+                    if (restoredLanding.State.ToString() != beforeLanding) { Application.Quit(8); yield break; }
+                }
+                if (Session.Phase == "camp" && landingCut.RevealRemaining > .3f && !capturedReveal)
+                { yield return Capture(directory, "04b-camp-reveal"); capturedReveal = true; }
+                yield return new WaitForSeconds(.1f);
+            } while (Session.Phase != "camp" || landingCut.RevealRemaining > 0);
+            bool landingTransitionVerified = capturedBlack && capturedReveal;
+            if (!landingTransitionVerified) error = "Landing blackout or first-day reveal was missing";
             yield return Capture(directory, "05-camp"); Save();
             hideInterface = true; yield return Capture(directory, "06-island-camp");
             world.InspectIsland = true; yield return null; yield return Capture(directory, "07-island-overview");
@@ -421,7 +454,7 @@ namespace SilentAtoll
             bool islandGrounded = world.LandingIsGrounded;
             if (!islandGrounded) error = "Imported island landing is not grounded";
             bool success = error.Length == 0 && Session.Phase == "camp" && Session.Stock("water") == 2 && Session.Stock("food") == 2 && Session.Stock("flashlight") == 1 && world.Avatar.transform.position.y > .3f && !locker.IsOpen;
-            File.WriteAllText(Path.Combine(directory, "playthrough.json"), new JObject { ["success"] = success, ["phase"] = Session.Phase, ["inventory"] = Session.Inventory.DeepClone(), ["position"] = Session.State["position"].DeepClone(), ["error"] = error, ["island_grounded"] = islandGrounded, ["camp_position"] = new JArray(world.CampPosition.x, world.CampPosition.y, world.CampPosition.z), ["average_fps"] = Math.Round(frameCount / Math.Max(frameSeconds, .001), 1) }.ToString());
+            File.WriteAllText(Path.Combine(directory, "playthrough.json"), new JObject { ["success"] = success, ["phase"] = Session.Phase, ["inventory"] = Session.Inventory.DeepClone(), ["position"] = Session.State["position"].DeepClone(), ["error"] = error, ["landing_blackout"] = landingTransitionVerified, ["island_grounded"] = islandGrounded, ["camp_position"] = new JArray(world.CampPosition.x, world.CampPosition.y, world.CampPosition.z), ["average_fps"] = Math.Round(frameCount / Math.Max(frameSeconds, .001), 1) }.ToString());
             Application.Quit(success ? 0 : 3);
         }
     }

@@ -260,6 +260,11 @@ namespace SilentAtoll
             else { target = CampPosition + Vector3.up; position = target + new Vector3(12, 9, -16); }
             View.fieldOfView = 49; View.nearClipPlane = .1f;
             View.transform.position = position; View.transform.LookAt(target);
+            if (phase == "parachute" && remaining < 1.1f)
+            {
+                float strength = 1 - remaining / 1.1f;
+                View.transform.Rotate(Mathf.Sin(Time.time * 31) * strength * 1.6f, 0, Mathf.Sin(Time.time * 23) * strength * 2.2f);
+            }
         }
     }
 }
