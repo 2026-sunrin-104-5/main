@@ -11,6 +11,8 @@ namespace SilentAtoll
         public GameObject aircraftPrefab;
         public GameObject humanPrefab;
         public GameObject islandPrefab;
+        public GameObject supplyPrefab;
+        public Transform Depot;
         public Vector3 CampPosition { get; private set; }
         public bool InspectIsland, MapView;
         MeshCollider islandGround;
@@ -75,13 +77,30 @@ namespace SilentAtoll
             // Invisible end caps prevent walking outside the playable fuselage.
             var blocker = Part(PrimitiveType.Cube, "Cockpit collision", Aircraft.transform, new Vector3(0, 1.6f, 10), new Vector3(5.2f, 3, .2f), Mat("Collider", Color.clear), true); blocker.GetComponent<Renderer>().enabled = false;
             blocker = Part(PrimitiveType.Cube, "Rear collision", Aircraft.transform, new Vector3(0, 1.6f, -11.6f), new Vector3(5.2f, 3, .2f), Mat("Collider", Color.clear), true); blocker.GetComponent<Renderer>().enabled = false;
-            var crates = (Newtonsoft.Json.Linq.JArray)catalog.Config["prologue_rules"]["crates"];
-            for (int i = 0; i < crates.Count; i++)
+            Depot = Aircraft.GetComponentsInChildren<Transform>().Single(t => t.name == "Parachute_Storage");
+            var depotCollider = Depot.gameObject.AddComponent<BoxCollider>();
+            depotCollider.center = Depot.GetComponent<MeshFilter>().sharedMesh.bounds.center;
+            depotCollider.size = Depot.GetComponent<MeshFilter>().sharedMesh.bounds.size;
+            if (supplyPrefab == null) throw new InvalidOperationException("Authored cabin supply models are missing");
+            for (int i = 0; i < catalog.Supplies.Count; i++)
             {
-                var root = new GameObject((string)crates[i]["id"]); root.transform.SetParent(Aircraft.transform); root.transform.localPosition = SurvivalSession.SupplyPosition(i);
-                MakeSupply(root.transform, (string)crates[i]["item_id"]); Supplies.Add(root);
-                root.AddComponent<Collectible>().Index = i;
-                var hitbox = root.AddComponent<BoxCollider>(); hitbox.center = Vector3.up * .28f; hitbox.size = new Vector3(.4f, .6f, .4f);
+                var definition = catalog.Supplies[i];
+                var template = supplyPrefab.GetComponentsInChildren<MeshFilter>().Single(m => m.name == "Pickup_" + definition.ItemId);
+                var root = new GameObject(definition.Key); root.transform.SetParent(Aircraft.transform, false);
+                root.transform.localPosition = definition.Position; root.transform.localRotation = Quaternion.Euler(0, definition.Yaw, 0);
+                var model = Instantiate(template.gameObject, root.transform, false);
+                model.transform.localPosition = Vector3.zero;
+                // FBX nodes may carry a basis rotation even when axis baking is enabled.
+                // Retain that basis so model and hitbox both stay upright at metre scale.
+                model.transform.localRotation = template.transform.rotation; model.transform.localScale = template.transform.lossyScale;
+                var collectible = root.AddComponent<Collectible>();
+                var box = root.AddComponent<BoxCollider>();
+                var bounds = template.sharedMesh.bounds; var local = Matrix4x4.TRS(Vector3.zero, model.transform.localRotation, model.transform.localScale);
+                var corrected = new Bounds(local.MultiplyPoint3x4(bounds.center), Vector3.zero);
+                for (int mask = 0; mask < 8; mask++) corrected.Encapsulate(local.MultiplyPoint3x4(bounds.center + Vector3.Scale(bounds.extents,
+                    new Vector3((mask & 1) == 0 ? -1 : 1, (mask & 2) == 0 ? -1 : 1, (mask & 4) == 0 ? -1 : 1))));
+                box.center = corrected.center; box.size = Vector3.Max(corrected.size, Vector3.one * .035f);
+                collectible.Hitbox = box; collectible.Initialize(i, definition); Supplies.Add(root);
             }
             Avatar = new GameObject("First person controller"); Avatar.transform.SetParent(Aircraft.transform);
             Controller = Avatar.AddComponent<CharacterController>(); Controller.height = 1.65f; Controller.radius = .23f; Controller.center = new Vector3(0, .84f, 0); Controller.stepOffset = .2f;
@@ -94,43 +113,9 @@ namespace SilentAtoll
                 var l = lamp.AddComponent<Light>(); l.type = LightType.Point; l.range = 5; l.intensity = .65f; l.color = new Color(1, .89f, .72f);
             }
             var staticMeshes = Aircraft.GetComponentsInChildren<MeshFilter>()
-                .Where(m => m.GetComponentInParent<OverheadBin>() == null)
+                .Where(m => m.GetComponentInParent<OverheadBin>() == null && m.GetComponentInParent<Collectible>() == null)
                 .Select(m => m.gameObject).ToArray();
             StaticBatchingUtility.Combine(staticMeshes, Aircraft);
-        }
-        void MakeSupply(Transform root, string id)
-        {
-            var blue = Mat("Water bottle", new Color(.16f, .62f, .79f)); var gold = Mat("Supply gold", new Color(.94f, .63f, .24f));
-            var grey = Mat("Metal", new Color(.4f, .47f, .47f), .4f); var red = Mat("Medicine", new Color(.72f, .23f, .17f));
-            var white = Mat("Label", new Color(.88f, .9f, .83f));
-            Part(PrimitiveType.Cube, "Supply tray", root, new Vector3(0, .035f, 0), new Vector3(.46f, .07f, .4f), grey);
-            if (id == "water")
-            {
-                Part(PrimitiveType.Cylinder, "Bottle", root, new Vector3(0, .25f, 0), new Vector3(.22f, .22f, .22f), blue);
-                Part(PrimitiveType.Cylinder, "Cap", root, new Vector3(0, .49f, 0), new Vector3(.12f, .045f, .12f), white);
-            }
-            else if (id == "food")
-            {
-                Part(PrimitiveType.Cylinder, "Tin", root, new Vector3(0, .2f, 0), new Vector3(.3f, .16f, .3f), gold);
-                Part(PrimitiveType.Cylinder, "Lid", root, new Vector3(0, .365f, 0), new Vector3(.31f, .015f, .31f), grey);
-            }
-            else if (id == "medkit")
-            {
-                Part(PrimitiveType.Cube, "First aid case", root, new Vector3(0, .22f, 0), new Vector3(.38f, .3f, .24f), red);
-                Part(PrimitiveType.Cube, "Cross horizontal", root, new Vector3(0, .23f, -.125f), new Vector3(.24f, .07f, .012f), white);
-                Part(PrimitiveType.Cube, "Cross vertical", root, new Vector3(0, .23f, -.13f), new Vector3(.07f, .22f, .012f), white);
-            }
-            else if (id == "flashlight")
-            {
-                Part(PrimitiveType.Cylinder, "Flashlight body", root, new Vector3(0, .2f, 0), new Vector3(.13f, .17f, .13f), grey);
-                Part(PrimitiveType.Cylinder, "Lens", root, new Vector3(0, .39f, 0), new Vector3(.23f, .04f, .23f), gold);
-            }
-            else if (id == "radio")
-            {
-                Part(PrimitiveType.Cube, "Radio", root, new Vector3(0, .23f, 0), new Vector3(.37f, .3f, .2f), grey);
-                Part(PrimitiveType.Cylinder, "Antenna", root, new Vector3(.13f, .57f, 0), new Vector3(.022f, .22f, .022f), white);
-            }
-            else for (int j = 0; j < 3; j++) Part(PrimitiveType.Cube, "Scrap", root, new Vector3((j - 1) * .12f, .13f, 0), new Vector3(.09f, .12f, .35f), grey);
         }
         void BuildIsland()
         {

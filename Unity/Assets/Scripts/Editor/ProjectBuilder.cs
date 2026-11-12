@@ -99,6 +99,24 @@ public static class ProjectBuilder
         humanImporter.SaveAndReimport();
         world.humanPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Characters/Survivor.fbx");
         if (world.humanPrefab == null) throw new Exception("Anatomical survivor FBX was not imported");
+        const string suppliesPath = "Assets/Art/Supplies/CabinSupplies.fbx";
+        var suppliesImporter = (ModelImporter)AssetImporter.GetAtPath(suppliesPath);
+        if (suppliesImporter == null) throw new Exception("Run tools/build_cabin_supplies.py before preparing the project");
+        suppliesImporter.bakeAxisConversion = true; suppliesImporter.importAnimation = false; suppliesImporter.isReadable = true;
+        suppliesImporter.SaveAndReimport();
+        foreach (var original in AssetDatabase.LoadAllAssetsAtPath(suppliesPath).OfType<Material>())
+        {
+            string path = "Assets/Art/Supplies/" + original.name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null) { material = new Material(Shader.Find("Standard")); AssetDatabase.CreateAsset(material, path); }
+            material.color = original.color;
+            bool metal = original.name.Contains("Steel");
+            material.SetFloat("_Metallic", metal ? .8f : .04f); material.SetFloat("_Glossiness", metal ? .65f : .3f);
+            material.EnableKeyword("_EMISSION"); material.SetColor("_EmissionColor", Color.black); EditorUtility.SetDirty(material);
+            suppliesImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), original.name), material);
+        }
+        suppliesImporter.SaveAndReimport();
+        world.supplyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(suppliesPath);
         const string islandPath = "Assets/Art/Island/TropicalIsland.fbx";
         var islandImporter = (ModelImporter)AssetImporter.GetAtPath(islandPath);
         if (islandImporter == null) throw new Exception("Run tools/import_island.py before preparing the project");
@@ -127,6 +145,15 @@ public static class ProjectBuilder
         if (world.islandPrefab == null) throw new Exception("Island FBX was not imported");
         var preview = (GameObject)PrefabUtility.InstantiatePrefab(world.aircraftPrefab);
         preview.name = "Aircraft editor preview";
+        foreach (var unit in new Catalog().Supplies)
+        {
+            var template = world.supplyPrefab.GetComponentsInChildren<MeshFilter>().Single(m => m.name == "Pickup_" + unit.ItemId);
+            var prop = UnityEngine.Object.Instantiate(template.gameObject, preview.transform, false);
+            prop.name = "Supply preview / " + unit.Key;
+            prop.transform.localPosition = unit.Position;
+            prop.transform.localRotation = Quaternion.Euler(0,unit.Yaw,0) * template.transform.rotation;
+            prop.transform.localScale = template.transform.lossyScale;
+        }
         var game = root.AddComponent<AtollGame>(); game.world = world;
         Directory.CreateDirectory("Assets/Scenes");
         EditorSceneManager.SaveScene(scene, Scene);
@@ -151,6 +178,31 @@ public static class ProjectBuilder
     public static void Verify()
     {
         var data = new Catalog(); var game = new SurvivalSession(data, 12);
+        var physical = new SurvivalSession(data, 12); physical.NextScene();
+        var unit = data.Supplies.Single(u => u.Key == "water_b:0");
+        physical.SetPosition(new Vector3(0,.6f,unit.Position.z));
+        string physicalBefore = physical.State.ToString();
+        Reject(() => physical.PickupUnit(unit.Key), "closed bin rejects pickup");
+        Assert(physicalBefore == physical.State.ToString(), "closed bin rejection is atomic");
+        physical.ToggleBin(unit.BinKey); physical.PickupUnit(unit.Key);
+        Assert(physical.BagCount == 1 && physical.HasPicked(unit.Key) && !physical.HasPicked("water_b:1"), "one click picks one exact unit");
+        physicalBefore = physical.State.ToString(); Reject(() => physical.PickupUnit(unit.Key), "same physical unit cannot be collected twice");
+        Assert(physicalBefore == physical.State.ToString(), "duplicate pickup is atomic");
+        foreach (var other in data.Supplies.Where(u => u.BinKey == null).Take(7))
+        { physical.SetPosition(new Vector3(0,.6f,other.Position.z)); physical.PickupUnit(other.Key); }
+        var extra = data.Supplies.Single(u => u.Key == "water_c:0");
+        physical.SetPosition(new Vector3(0,.6f,extra.Position.z)); physicalBefore = physical.State.ToString();
+        Reject(() => physical.PickupUnit(extra.Key), "full bag rejects a unit");
+        Assert(physicalBefore == physical.State.ToString() && !physical.HasPicked(extra.Key), "full bag retains uncollected world item");
+        string physicalPath = Path.Combine(Path.GetTempPath(), "silent-atoll-unity-selfcheck", "physical-slot.json");
+        physical.Save(physicalPath); physical = SurvivalSession.Load(data, physicalPath);
+        Assert(physicalBefore == physical.State.ToString(), "partial individual collection saves exactly");
+        var legacy = (JObject)physical.State.DeepClone(); legacy.Remove("picked_units");
+        File.WriteAllText(physicalPath,legacy.ToString());
+        physical = SurvivalSession.Load(data,physicalPath);
+        Assert(physical.BagCount == 8 && physical.HasPicked("water_b:0") && !physical.HasPicked("water_b:1"), "legacy collection counts migrate without duplicate loot");
+        Debug.Log("PHYSICAL_SUPPLIES_OK individual pickup, duplicate rejection, closed bin, full bag, partial restore, legacy migration");
+
         Assert(game.Phase == "intro" && game.Stock("water") == 0, "no free aircraft supplies");
         game.NextScene();
         game.ToggleBin("OverheadHinge_1_10");

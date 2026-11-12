@@ -3,15 +3,23 @@
   "phase": "camp",
   "inventory": {
     "flashlight": 1,
-    "water": 2,
-    "food": 2
+    "water": 5,
+    "food": 2,
+    "medkit": 1,
+    "radio": 1,
+    "scrap": 1
   },
   "position": [
-    -0.2237754,
-    0.570001841,
-    -10.0207
+    -0.221303761,
+    0.5700017,
+    -10.0221033
   ],
   "error": "",
+  "individual_supply_pickup": true,
+  "partial_pickup_restore": true,
+  "closed_locker_occlusion": true,
+  "full_backpack_no_loss": true,
+  "physical_depot": true,
   "landing_blackout": true,
   "island_grounded": true,
   "camp_position": [
@@ -19,5 +27,5 @@
     1.75209188,
     -53.99999
   ],
-  "average_fps": 96.2
+  "average_fps": 98.1
 }

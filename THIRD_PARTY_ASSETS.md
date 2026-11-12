@@ -2,7 +2,7 @@
 
 ## Original work
 
-The passenger aircraft mesh, interior, seats, articulated overhead lockers, supply props, camera, and gameplay code were created for this repository. Blender sources and generation scripts are included.
+The passenger aircraft mesh, interior, seats, articulated overhead lockers, individually labelled cabin supply props, camera, and gameplay code were created for this repository. Blender sources and generation scripts are included.
 
 ## MakeHuman graphical assets — CC0
 

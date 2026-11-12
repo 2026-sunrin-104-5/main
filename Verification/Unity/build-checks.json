@@ -23,5 +23,17 @@
     "blackout_pixels": "verified black",
     "automatic_camp_start": true,
     "blackout_save_restore": "passed"
+  },
+  "cabin_collection": {
+    "physical_units": 18,
+    "authored_models": 6,
+    "single_unit_pickup": true,
+    "out_of_order_pickup": true,
+    "closed_locker_occlusion": true,
+    "partial_save_restore": true,
+    "full_bag_no_loss": true,
+    "physical_depot": true,
+    "all_six_item_types_collected": true,
+    "legacy_save_migration": "passed"
   }
 }

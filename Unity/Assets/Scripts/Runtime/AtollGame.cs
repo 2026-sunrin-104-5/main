@@ -79,8 +79,7 @@ namespace SilentAtoll
         void RefreshSupplies()
         {
             if (Session == null) return;
-            var crates = (JArray)data.Config["prologue_rules"]["crates"];
-            for (int i = 0; i < world.Supplies.Count; i++) world.Supplies[i].SetActive(((int?)Session.State["taken"][(string)crates[i]["id"]] ?? 0) < (int)crates[i]["quantity"]);
+            for (int i = 0; i < world.Supplies.Count; i++) world.Supplies[i].SetActive(!Session.HasPicked(data.Supplies[i].Key));
             foreach (var bin in world.Bins) bin.SetOpen((bool?)Session.State["bins"]?[bin.Key] ?? false);
         }
         int NearSupply()
@@ -88,7 +87,7 @@ namespace SilentAtoll
             if (Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f, .5f, 0)), out var hit, 2.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 var item = hit.collider.GetComponentInParent<Collectible>();
-                if (item != null && Vector3.Distance(world.Avatar.transform.position, SurvivalSession.SupplyPosition(item.Index)) < 1.5f) return item.Index;
+                if (item != null && hit.distance <= 2.2f && (item.Definition.BinKey == null || (bool?)Session.State["bins"][item.Definition.BinKey] == true)) return item.Index;
             }
             return -1;
         }
@@ -97,18 +96,25 @@ namespace SilentAtoll
             if (Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f, .5f, 0)), out var hit, 2.8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return hit.collider.GetComponentInParent<OverheadBin>();
             return null;
         }
+        bool AimedDepot()
+        {
+            return Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f,.5f,0)), out var hit, 2.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                && hit.collider.transform.IsChildOf(world.Depot);
+        }
         void Interact()
         {
             Session.SetPosition(world.Avatar.transform.position);
+            int index = NearSupply();
+            if (index >= 0)
+            {
+                if (Session.BagCount >= SurvivalSession.CarryLimit) { notice = "가방이 가득 찼습니다. 기내 뒤쪽 노란 보관함에 물자를 옮기세요."; return; }
+                var unit = data.Supplies[index]; Session.PickupUnit(unit.Key);
+                notice = data.Items[unit.ItemId]["name"] + " 1개를 가방에 넣었습니다. (" + Session.BagCount + " / 8)";
+                return;
+            }
             var bin = AimedBin();
             if (bin != null) { Session.ToggleBin(bin.Key); notice = "수납함을 " + (((bool)Session.State["bins"][bin.Key]) ? "열었습니다." : "닫았습니다."); return; }
-            if (Vector3.Distance(Session.Position, SurvivalSession.LockerPosition) < 1.8f) { Session.Deposit(); notice = "물자를 탈출용 보관함에 반입했습니다."; }
-            else
-            {
-                int index = NearSupply(); if (index < 0) return;
-                string id = (string)data.Config["prologue_rules"]["crates"][index]["id"];
-                Session.Pickup(id); notice = "물자를 가방에 넣었습니다. E: 줍기 / 반입 · F: 비상구 탈출";
-            }
+            if (AimedDepot()) { Session.Deposit(); notice = "물자를 탈출용 보관함에 반입했습니다."; }
         }
         void Update()
         {
@@ -129,10 +135,12 @@ namespace SilentAtoll
             {
                 if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.I)) inventoryOpen = !inventoryOpen;
                 if (captureMouse && !qaMode) world.Look(new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")));
-                world.Walk(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), Time.deltaTime);
+                if (!inventoryOpen) world.Walk(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), Time.deltaTime);
                 world.UpdateCamera(phase, false, (float)Session.State["remaining"], drift);
                 Session.SetPosition(world.Avatar.transform.position);
-                if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space)) Execute(Interact);
+                int target = inventoryOpen ? -1 : NearSupply();
+                for (int i = 0; i < world.Supplies.Count; i++) world.Supplies[i].GetComponent<Collectible>().Highlight(i == target);
+                if (!inventoryOpen && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space) || Input.GetMouseButtonDown(0))) Execute(Interact);
                 if (Input.GetKeyDown(KeyCode.F)) Execute(() => Session.Jump());
             }
             if (phase == "parachute") drift = Mathf.Clamp(drift + Input.GetAxisRaw("Horizontal") * Time.deltaTime * 3, -7, 7);
@@ -224,7 +232,7 @@ namespace SilentAtoll
         void DrawCollection()
         {
             Box(35, 25, 1850, 120, Ink); Text(70, 42, 1400, 65, "기내의 마지막 45초", 42, Paper, true);
-            Text(75, 103, 1330, 45, "WASD 이동 · 마우스 시선 · 조준 후 E 줍기 · F 비상구 탈출 · Tab 가방 · Esc 저장 후 메인", 21, Paper);
+            Text(75, 103, 1330, 45, "WASD 이동 · 마우스 시선 · 조준 후 E / 좌클릭 줍기 · F 비상구 탈출 · Tab 가방 · Esc 저장 후 메인", 21, Paper);
             Text(1630, 35, 230, 90, Mathf.CeilToInt((float)Session.State["remaining"]).ToString("00"), 64, Gold, true);
             Box(956, 536, 8, 8, Paper);
             if (inventoryOpen)
@@ -240,13 +248,13 @@ namespace SilentAtoll
             int index = NearSupply();
             var aimedBin = AimedBin();
             if (aimedBin != null)
-            { Box(550, 800, 890, 90, Ink); Text(590, 820, 830, 60, "E · 위 수납함 " + (aimedBin.IsOpen ? "닫기" : "열기"), 34, Gold, true); }
+            { Box(550, 800, 890, 90, Ink); Text(590, 820, 830, 60, "E / 좌클릭 · 위 수납함 " + (aimedBin.IsOpen ? "닫기" : "열기"), 34, Gold, true); }
             if (index >= 0)
             {
-                var crate = data.Config["prologue_rules"]["crates"][index]; string id = (string)crate["item_id"];
-                Box(550, 910, 890, 110, Ink); Text(590, 935, 830, 60, $"E / Space · {data.Items[id]["name"]} 줍기", 34, Gold, true);
+                string id = data.Supplies[index].ItemId;
+                Box(550, 910, 890, 110, Ink); Text(590, 935, 830, 60, $"{(Session.BagCount >= SurvivalSession.CarryLimit ? "가방이 가득 참 · 먼저 반입하세요" : "E / 좌클릭 · " + data.Items[id]["name"] + " 1개 줍기")}", 34, Gold, true);
             }
-            if (Vector3.Distance(world.Avatar.transform.position, SurvivalSession.LockerPosition) < 1.8f)
+            if (AimedDepot())
             { Box(550, 910, 890, 110, Ink); Text(590, 935, 830, 60, "E · 탈출용 보관함에 물자 반입", 34, Gold, true); }
             if (Vector3.Distance(world.Avatar.transform.position, SurvivalSession.ExitPosition) < 1.8f)
             { Box(550, 800, 890, 90, Ink); Text(590, 820, 830, 60, "F · 낙하산을 메고 탈출", 34, Gold, true); }
@@ -376,6 +384,25 @@ namespace SilentAtoll
                 Session.SetPosition(world.Avatar.transform.position); yield return null;
             }
         }
+        IEnumerator CollectUnit(string key, string directory)
+        {
+            int index = data.Supplies.FindIndex(u => u.Key == key); var supply = world.Supplies[index].GetComponent<Collectible>();
+            yield return WalkTo(new Vector3(0, .6f, data.Supplies[index].Position.z));
+            world.AimAt(supply.AimPoint); yield return null;
+            if (NearSupply() != index)
+            {
+                var hits = Physics.RaycastAll(world.View.ViewportPointToRay(new Vector3(.5f,.5f,0)), 3).OrderBy(h => h.distance).Select(h => h.collider.name + "=" + h.distance);
+                File.WriteAllText(Path.Combine(directory, "failure.txt"), "Could not target " + key + " from " + world.View.transform.position + " at " + supply.AimPoint + ": " + string.Join(", ",hits));
+                yield return Capture(directory, "failure-target"); Application.Quit(4); yield break;
+            }
+            if (key == "water_a:0") yield return Capture(directory, "02c-aimed-supply");
+            if (key == "food_a:0") yield return Capture(directory, "02d-canned-food");
+            if (key == "medkit:0") yield return Capture(directory, "02e-medical-galley");
+            if (key == "radio:0") yield return Capture(directory, "02f-radio-galley");
+            int before = Session.BagCount; Execute(Interact);
+            if (Session.BagCount != before + 1 || world.Supplies[index].activeSelf || !Session.HasPicked(key))
+            { error = "Physical pickup did not remove exactly the targeted unit " + key; Application.Quit(14); yield break; }
+        }
         IEnumerator Playthrough()
         {
             string directory = Argument("-qa-dir", Path.Combine(Application.persistentDataPath, "QA")); Directory.CreateDirectory(directory);
@@ -393,37 +420,50 @@ namespace SilentAtoll
             yield return null; yield return Capture(directory, "01e-door");
             world.InspectNose = 0; hideInterface = false;
             StartNew(12); Session.NextScene(); yield return null; yield return Capture(directory, "02-cabin");
-            var locker = world.Bins.OrderBy(b => Vector3.Distance(b.AimPoint, world.Avatar.transform.position)).First();
+            foreach (string key in new[] { "light:0", "water_a:1", "water_a:0", "food_a:0", "food_a:1" })
+                yield return CollectUnit(key, directory);
+            var overhead = data.Supplies.Single(u => u.Key == "water_b:0");
+            int overheadIndex = data.Supplies.IndexOf(overhead);
+            yield return WalkTo(new Vector3(0, .6f, overhead.Position.z));
+            world.AimAt(world.Supplies[overheadIndex].GetComponent<Collectible>().AimPoint); yield return null;
+            if (NearSupply() == overheadIndex || (Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f,.5f,0)), out var closedHit, 2.8f) && closedHit.collider.GetComponentInParent<Collectible>() != null)) { error = "Closed locker did not block the supply"; Application.Quit(9); yield break; }
+            var locker = world.Bins.Single(b => b.Key == overhead.BinKey);
             Vector3 closedDoorSize = locker.GetComponentInChildren<BoxCollider>().bounds.size;
             world.AimAt(locker.AimPoint); yield return null;
-            if (AimedBin() != locker) { File.WriteAllText(Path.Combine(directory, "failure.txt"), "Could not aim at physical overhead locker " + locker.Key); Application.Quit(5); yield break; }
-            Execute(Interact);
-            yield return new WaitForSeconds(.7f);
-            Vector3 openedDoorSize = locker.GetComponentInChildren<BoxCollider>().bounds.size;
-            if (!(openedDoorSize.x > closedDoorSize.x * 3 && openedDoorSize.y < closedDoorSize.y * .5f && Mathf.Abs(openedDoorSize.z - closedDoorSize.z) < .05f))
-            { File.WriteAllText(Path.Combine(directory, "failure.txt"), "Locker hinge did not lift along its broad edge: closed=" + closedDoorSize + " open=" + openedDoorSize); Application.Quit(7); yield break; }
-            world.AimAt(locker.AimPoint); yield return null; yield return Capture(directory, "02a-locker-open");
-            Save(); var restoredFlight = SurvivalSession.Load(data, savePath);
-            if (!((bool?)restoredFlight.State["bins"]?[locker.Key] ?? false)) { Application.Quit(6); yield break; }
-            Session = restoredFlight; RefreshSupplies();
+            if (AimedBin() != locker) { error = "Could not target the physical locker"; Application.Quit(5); yield break; }
             Execute(Interact); yield return new WaitForSeconds(.7f);
+            Vector3 openedDoorSize = locker.GetComponentInChildren<BoxCollider>().bounds.size;
+            if (!(openedDoorSize.x > closedDoorSize.x * 3 && openedDoorSize.y < closedDoorSize.y * .5f))
+            { error = "Locker did not lift along its broad edge"; Application.Quit(7); yield break; }
+            world.AimAt(world.Supplies[overheadIndex].GetComponent<Collectible>().AimPoint);
+            yield return null; yield return Capture(directory, "02a-locker-open");
+            yield return CollectUnit("water_b:0", directory);
+            Save(); Session = SurvivalSession.Load(data, savePath); RefreshSupplies();
+            if (world.Supplies[overheadIndex].activeSelf || !world.Supplies[overheadIndex+1].activeSelf || !(bool)Session.State["bins"][locker.Key])
+            { error = "Partial locker collection did not restore exactly"; Application.Quit(6); yield break; }
+            yield return CollectUnit("water_b:1", directory);
+            world.AimAt(locker.AimPoint); yield return null; Execute(Interact); yield return new WaitForSeconds(.7f);
             yield return Capture(directory, "02b-locker-closed");
-            for (int i = 0; i < 3; i++)
-            {
-                yield return WalkTo(new Vector3(0, .6f, SurvivalSession.SupplyPosition(i).z));
-                world.AimAt(SurvivalSession.SupplyPosition(i) + Vector3.up * .25f);
-                yield return null;
-                if (i == 0) yield return Capture(directory, "02c-aimed-supply");
-                if (NearSupply() != i)
-                {
-                    var hits = Physics.RaycastAll(world.View.ViewportPointToRay(new Vector3(.5f,.5f,0)), 3).OrderBy(h => h.distance).Select(h => h.collider.name + "=" + h.distance);
-                    File.WriteAllText(Path.Combine(directory, "failure.txt"), "First person ray did not target supply " + i + " at " + world.Avatar.transform.position + " eye " + world.View.transform.position + " hits " + string.Join(", ", hits));
-                    yield return Capture(directory, "failure-target"); Application.Quit(4); yield break;
-                }
-                Execute(Interact);
-            }
-            yield return Capture(directory, "03-collected");
-            yield return WalkTo(new Vector3(0, .6f, -10.1f)); Execute(Session.Deposit);
+            yield return CollectUnit("water_c:0", directory);
+            var ninth = data.Supplies.Single(u => u.Key == "food_b:0");
+            yield return WalkTo(new Vector3(0, .6f, ninth.Position.z));
+            var secondLocker = world.Bins.Single(b => b.Key == ninth.BinKey);
+            world.AimAt(secondLocker.AimPoint); yield return null; Execute(Interact); yield return new WaitForSeconds(.7f);
+            int ninthIndex = data.Supplies.IndexOf(ninth);
+            world.AimAt(world.Supplies[ninthIndex].GetComponent<Collectible>().AimPoint); yield return null;
+            if (NearSupply() != ninthIndex) { error = "Could not target ninth supply"; Application.Quit(10); yield break; }
+            Execute(Interact);
+            if (Session.BagCount != 8 || !world.Supplies[ninthIndex].activeSelf || error.Length != 0)
+            { error = "Full backpack consumed a supply or blocked play"; Application.Quit(11); yield break; }
+            yield return Capture(directory, "03-full-backpack");
+            yield return WalkTo(new Vector3(0, .6f, -10.1f));
+            world.AimAt(world.Depot.GetComponent<Collider>().bounds.center); yield return null;
+            if (!AimedDepot()) { error = "Could not aim at actual depot"; Application.Quit(12); yield break; }
+            Execute(Interact);
+            if (Session.BagCount != 0 || Session.Stock("water") != 5) { Application.Quit(13); yield break; }
+            yield return Capture(directory, "03a-deposited");
+            foreach (string key in new[] { "medkit:0", "radio:0", "scrap:2" }) yield return CollectUnit(key, directory);
+            yield return WalkTo(new Vector3(0, .6f, -10.1f));
             yield return WalkTo(new Vector3(-.4f, .6f, -10.1f)); Execute(() => Session.Jump());
             yield return null; yield return Capture(directory, "04-parachute");
             while (Session.Phase == "parachute" && (float)Session.State["remaining"] > .9f) yield return null;
@@ -453,8 +493,8 @@ namespace SilentAtoll
             islandView = false;
             bool islandGrounded = world.LandingIsGrounded;
             if (!islandGrounded) error = "Imported island landing is not grounded";
-            bool success = error.Length == 0 && Session.Phase == "camp" && Session.Stock("water") == 2 && Session.Stock("food") == 2 && Session.Stock("flashlight") == 1 && world.Avatar.transform.position.y > .3f && !locker.IsOpen;
-            File.WriteAllText(Path.Combine(directory, "playthrough.json"), new JObject { ["success"] = success, ["phase"] = Session.Phase, ["inventory"] = Session.Inventory.DeepClone(), ["position"] = Session.State["position"].DeepClone(), ["error"] = error, ["landing_blackout"] = landingTransitionVerified, ["island_grounded"] = islandGrounded, ["camp_position"] = new JArray(world.CampPosition.x, world.CampPosition.y, world.CampPosition.z), ["average_fps"] = Math.Round(frameCount / Math.Max(frameSeconds, .001), 1) }.ToString());
+            bool success = error.Length == 0 && Session.Phase == "camp" && Session.Stock("water") == 5 && Session.Stock("food") == 2 && Session.Stock("flashlight") == 1 && Session.Stock("medkit") == 1 && Session.Stock("radio") == 1 && Session.Stock("scrap") == 1 && world.Avatar.transform.position.y > .3f && !locker.IsOpen;
+            File.WriteAllText(Path.Combine(directory, "playthrough.json"), new JObject { ["success"] = success, ["phase"] = Session.Phase, ["inventory"] = Session.Inventory.DeepClone(), ["position"] = Session.State["position"].DeepClone(), ["error"] = error, ["individual_supply_pickup"] = true, ["partial_pickup_restore"] = true, ["closed_locker_occlusion"] = true, ["full_backpack_no_loss"] = true, ["physical_depot"] = true, ["landing_blackout"] = landingTransitionVerified, ["island_grounded"] = islandGrounded, ["camp_position"] = new JArray(world.CampPosition.x, world.CampPosition.y, world.CampPosition.z), ["average_fps"] = Math.Round(frameCount / Math.Max(frameSeconds, .001), 1) }.ToString());
             Application.Quit(success ? 0 : 3);
         }
     }

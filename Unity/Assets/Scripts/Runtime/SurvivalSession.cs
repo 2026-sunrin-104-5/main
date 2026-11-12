@@ -13,11 +13,13 @@ namespace SilentAtoll
     {
         public readonly Dictionary<string, JObject> Items, Characters, Events, Locations;
         public readonly JObject Config;
+        public readonly List<CabinSupply> Supplies;
         public Catalog()
         {
             Items = ReadIndex("items"); Characters = ReadIndex("characters");
             Events = ReadIndex("events"); Locations = ReadIndex("loot_tables");
             Config = JObject.Parse(Resources.Load<TextAsset>("Data/game_config").text);
+            Supplies = CabinSupply.Load((JArray)Config["prologue_rules"]["crates"]);
         }
         static Dictionary<string, JObject> ReadIndex(string name) => JArray.Parse(Resources.Load<TextAsset>("Data/" + name).text)
             .Cast<JObject>().ToDictionary(row => (string)row["id"]);
@@ -50,6 +52,7 @@ namespace SilentAtoll
                 ["version"] = 2, ["phase"] = "intro", ["day"] = 1, ["status"] = "playing",
                 ["remaining"] = 8f, ["rng"] = seed == 0 ? 42u : seed,
                 ["inventory"] = new JObject(), ["bag"] = new JObject(), ["taken"] = new JObject(),
+                ["picked_units"] = new JArray(),
                 ["people"] = new JArray(data.Characters.Values.Select(row => { var p = (JObject)row["initial_state"].DeepClone(); p["id"] = row["id"].DeepClone(); return p; })),
                 ["flags"] = new JObject(), ["queue"] = new JArray(), ["history"] = new JArray(),
                 ["usage"] = new JObject(), ["last_daily"] = 0, ["bins"] = new JObject(),
@@ -116,6 +119,33 @@ namespace SilentAtoll
                 int count = Math.Min(CarryLimit - BagCount, (int)crate["quantity"] - taken);
                 Require(count > 0, "가방이 가득 찼거나 이미 가져온 물자입니다. 출구 옆 보관함에 반입하세요.");
                 Bag[item] = ((int?)Bag[item] ?? 0) + count; State["taken"][crateId] = taken + count;
+                SynchronizeLegacyUnits();
+            });
+        }
+        public bool HasPicked(string key) => ((JArray)State["picked_units"]).Any(id => (string)id == key);
+        void SynchronizeLegacyUnits()
+        {
+            if (!(State["picked_units"] is JArray)) State["picked_units"] = new JArray();
+            var picked = (JArray)State["picked_units"];
+            foreach (var group in Data.Supplies.GroupBy(s => s.CrateId))
+            {
+                int needed = ((int?)State["taken"][group.Key] ?? 0) - group.Count(s => HasPicked(s.Key));
+                foreach (var unit in group.Where(s => !HasPicked(s.Key)).Take(Math.Max(0, needed))) picked.Add(unit.Key);
+            }
+        }
+        public void PickupUnit(string key)
+        {
+            Atomic(() => {
+                Require(Phase == "collect", "기내 수집 시간에만 물자를 주울 수 있습니다.");
+                var unit = Data.Supplies.SingleOrDefault(s => s.Key == key);
+                Require(unit != null, "존재하지 않는 물자입니다.");
+                Require(!HasPicked(key), "이미 수집한 물자입니다.");
+                Require(Vector3.Distance(Position + Vector3.up * 1.57f, unit.Position + Vector3.up * .08f) <= 2.4f, "물자 가까이로 이동하세요.");
+                Require(unit.BinKey == null || (bool?)State["bins"][unit.BinKey] == true, "수납함을 먼저 열어 주세요.");
+                Require(BagCount < CarryLimit, "가방이 가득 찼습니다. 탈출용 보관함에 물자를 옮겨 주세요.");
+                Bag[unit.ItemId] = ((int?)Bag[unit.ItemId] ?? 0) + 1;
+                State["taken"][unit.CrateId] = ((int?)State["taken"][unit.CrateId] ?? 0) + 1;
+                ((JArray)State["picked_units"]).Add(key);
             });
         }
         public void Deposit()
@@ -333,6 +363,10 @@ namespace SilentAtoll
             foreach (var p in People) { Require(Data.Characters.ContainsKey((string)p["id"]), "알 수 없는 생존자입니다."); foreach (string stat in new[] { "health", "hunger", "thirst" }) Require((int)p[stat] >= 0 && (int)p[stat] <= 100, "상태 수치가 범위를 벗어났습니다."); }
             foreach (var p in Inventory.Properties()) Require(Data.Items.ContainsKey(p.Name) && (int)p.Value >= 0 && (int)p.Value <= (int)Data.Items[p.Name]["max_stack"], "물자 수량이 잘못되었습니다.");
             foreach (var p in Bag.Properties()) Require(Data.Items.ContainsKey(p.Name) && (int)p.Value >= 0, "가방 내용이 잘못되었습니다.");
+            var pickedUnits = (JArray)State["picked_units"];
+            Require(pickedUnits.Select(p => (string)p).Distinct().Count() == pickedUnits.Count && pickedUnits.All(p => Data.Supplies.Any(s => s.Key == (string)p)), "수집 물자 기록이 잘못되었습니다.");
+            foreach (var group in Data.Supplies.GroupBy(s => s.CrateId))
+                Require(group.Count(s => HasPicked(s.Key)) == ((int?)State["taken"][group.Key] ?? 0), "물자 개수와 수집 기록이 일치하지 않습니다.");
             Require(BagCount <= CarryLimit && (uint)State["rng"] != 0, "가방 또는 난수 기록이 잘못되었습니다.");
             Require(State["position"] is JArray position && position.Count == 3 && position.All(p => (p.Type == JTokenType.Integer || p.Type == JTokenType.Float) && !double.IsNaN((double)p) && !double.IsInfinity((double)p)), "저장된 플레이어 위치가 잘못되었습니다.");
             double remaining = (double)State["remaining"];
@@ -353,6 +387,7 @@ namespace SilentAtoll
             if (session.State["bins"] == null) session.State["bins"] = new JObject();
             if (session.State["yaw"] == null) session.State["yaw"] = 180;
             if (session.State["pitch"] == null) session.State["pitch"] = 0;
+            if (session.State["picked_units"] == null) session.SynchronizeLegacyUnits();
             session.Validate(); return session;
         }
     }
