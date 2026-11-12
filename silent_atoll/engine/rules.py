@@ -325,6 +325,11 @@ def _validate_content(content: Content) -> None:
             require_int(rules.get(key), 0, MAX_STAT)
         for key in ("starvation_threshold", "dehydration_threshold"):
             require_int(rules.get(key), 1, MAX_STAT)
+    if "campaign_rules" in content.config:
+        rules = content.config["campaign_rules"]
+        if not isinstance(rules, dict):
+            raise DataError("구조 규칙은 객체여야 합니다.")
+        require_int(rules.get("rescue_day"), 2, MAX_DAY)
     if "exploration_rules" in content.config:
         rules = content.config["exploration_rules"]
         if not isinstance(rules, dict):

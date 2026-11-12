@@ -61,7 +61,7 @@ def validate_state(content: Content, state: dict) -> None:
     day = state.get("day")
     if type(day) is not int or not 1 <= day <= MAX_DAY:
         raise DataError("세이브의 날짜가 올바르지 않습니다.")
-    if state.get("game_status") not in ("playing", "game_over"):
+    if state.get("game_status") not in ("playing", "game_over", "rescued"):
         raise DataError("게임 진행 상태가 올바르지 않습니다.")
     inventory = state.get("inventory")
     if not isinstance(inventory, dict):
@@ -122,8 +122,14 @@ def validate_state(content: Content, state: dict) -> None:
             ):
                 raise DataError("사망 날짜·원인·사건 정보가 올바르지 않습니다.")
     alive = any(char["status"] == "alive" for char in characters)
-    if (state["game_status"] == "playing") != alive:
+    if (state["game_status"] != "game_over") != alive:
         raise DataError("생존자와 게임 종료 상태가 일치하지 않습니다.")
+    if state["game_status"] == "rescued":
+        rescue_day = content.config.get("campaign_rules", {}).get("rescue_day")
+        if type(rescue_day) is not int or day < rescue_day:
+            raise DataError("구조 날짜에 도달하지 않은 기록입니다.")
+        if state.get("active_event") or state.get("pending_exploration"):
+            raise DataError("구조된 기록에 미완료 행동이 있습니다.")
     for key, kind in (("flags", dict), ("pending_events", list), ("history", list)):
         if not isinstance(state.get(key), kind):
             raise DataError(f"{key} 형식이 올바르지 않습니다.")
@@ -375,6 +381,7 @@ class GameState(Mapping[str, Any]):
         character = self._character(character_id)
         if character["status"] == "dead":
             return False
+        self._ensure_playing()
         if (
             not isinstance(cause, str)
             or not cause.strip()

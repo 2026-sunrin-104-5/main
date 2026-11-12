@@ -1,4 +1,4 @@
-"""이미지 기반 메인 메뉴, 설정, 새 게임 및 저장 상태 화면."""
+"""Run the illustrated menu and the playable survival campaign."""
 
 from pathlib import Path
 
@@ -18,6 +18,7 @@ from .drawing import (
     logical_position,
     viewport,
 )
+from .gameplay import Gameplay
 from .menu_assets import MENU, PORTRAITS, MenuArtwork
 
 # Shared logical bounds for rendering and interpreting volume-bar clicks.
@@ -70,6 +71,7 @@ class GameApp:
         self.running = True
         self.engine: GameEngine | None = None
         self.session: GameState | None = None
+        self.gameplay = Gameplay(self)
         self.saved = None
         self.save_error = ""
         self.error_message = ""
@@ -144,7 +146,8 @@ class GameApp:
         Examples:
             >>> app.show_error("Unable to save progress.")
         """
-        self.error_return = self.overlay
+        if self.overlay != "error":
+            self.error_return = self.overlay
         self.error_message = str(error)
         self.open("error", "dismiss_error")
 
@@ -234,6 +237,7 @@ class GameApp:
             self.store.save(engine.snapshot())
             self.engine = engine
             self.session = engine.state
+            self.gameplay.reset()
             self.refresh_save()
             self.open("camp", "save_and_menu")
         except (OSError, ValueError) as error:
@@ -256,6 +260,15 @@ class GameApp:
         if not action:
             return
         self.audio.click()
+        if action.startswith("g:"):
+            if self.overlay == "camp" and self.engine is not None:
+                try:
+                    self.gameplay.dispatch(action[2:])
+                except (OSError, ValueError) as error:
+                    self.show_error(
+                        f"행동 또는 자동 저장을 완료하지 못했어요.\n{error}"
+                    )
+            return
         if action == "new_game":
             self.open("new_game", "start")
         elif action == "continue":
@@ -265,6 +278,7 @@ class GameApp:
                     engine = GameEngine(self.content, self.saved)
                     self.engine = engine
                     self.session = engine.state
+                    self.gameplay.reset()
                     self.open("camp", "save_and_menu")
                 except DataError as error:
                     self.show_error(error)
@@ -317,7 +331,9 @@ class GameApp:
         elif action == "dismiss_error":
             self.open(
                 self.error_return,
-                "back" if self.error_return == "settings" else "new_game",
+                "save_and_menu"
+                if self.error_return == "camp"
+                else ("back" if self.error_return == "settings" else "new_game"),
             )
 
     def cycle(self, direction):
@@ -355,6 +371,15 @@ class GameApp:
             >>> app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0))
         """
         if event.type == pygame.QUIT:
+            active_camp = self.overlay == "camp" or (
+                self.overlay == "error" and self.error_return == "camp"
+            )
+            if self.engine is not None and active_camp:
+                try:
+                    self.gameplay.persist()
+                except (OSError, ValueError) as error:
+                    self.show_error(f"종료 전에 저장하지 못했어요.\n{error}")
+                    return
             self.running = False
         elif event.type == pygame.VIDEORESIZE and not self.settings["fullscreen"]:
             self.windowed_size = (max(640, event.w), max(360, event.h))
@@ -676,7 +701,9 @@ class GameApp:
             self.ui.buttons.clear()
         if self.overlay == "settings":
             self.draw_settings()
-        elif self.overlay in ("new_game", "camp"):
+        elif self.overlay == "camp":
+            self.gameplay.draw()
+        elif self.overlay == "new_game":
             self.draw_game()
         elif self.overlay in ("quit", "overwrite", "error"):
             self.draw_confirmation()

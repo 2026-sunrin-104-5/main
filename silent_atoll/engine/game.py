@@ -161,6 +161,11 @@ class GameEngine:
         """Return independent progress including unfinished events and randomness."""
         return self.state.snapshot()
 
+    @property
+    def current_event(self) -> dict | None:
+        """Return the current choices without advancing the event queue or RNG."""
+        return self._view(self.state)
+
     def _record(self, state: GameState, kind: str, **fields: object) -> None:
         """Append a dated engine record through the validated state boundary.
 
@@ -540,6 +545,7 @@ class GameEngine:
                 choice_id=choice_id,
                 outcome_index=index,
                 context=context,
+                text=text,
             )
             snapshot = state.snapshot()
             snapshot["active_event"] = None
@@ -732,4 +738,16 @@ class GameEngine:
                         char_id, "health", -starvation - dehydration, cause=cause
                     )
             self._record(state, "day_advanced")
+            rescue_day = self.content.config.get("campaign_rules", {}).get("rescue_day")
+            if (
+                rescue_day is not None
+                and state["day"] >= rescue_day
+                and state["game_status"] == "playing"
+            ):
+                snapshot = state.snapshot()
+                snapshot["game_status"] = "rescued"
+                snapshot["pending_events"] = []
+                state.replace(snapshot)
+                self._record(state, "rescued", survivors=len(state.living_characters()))
+                return None
             return self._next_event(state, "daily", {})

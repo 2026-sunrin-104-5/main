@@ -1,6 +1,8 @@
 // 초기 물자와 일일 생존 규칙. 물자 ID는 items.jsonc를 참조한다.
 // starting_inventory는 새 게임 초기화에, daily_rules는 엔진의 하루 진행에 적용한다.
 {
+  // 구조선이 도착하는 날. 그날의 생존 피해를 견딘 생존자는 구조된다.
+  "campaign_rules": { "rescue_day": 14 },
   "starting_inventory": {
     "water": 4,
     "food": 4,
