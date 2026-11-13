@@ -41,14 +41,15 @@ namespace SilentAtoll
         {
             var preview = GameObject.Find("Aircraft editor preview"); if (preview != null) preview.SetActive(false);
             Application.targetFrameRate = 60; Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
-            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough");
+            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough") || Environment.GetCommandLineArgs().Contains("-qa-opening");
             Application.runInBackground = qaMode;
             font = Resources.Load<Font>("Fonts/NotoSansKR"); data = new Catalog();
             savePath = Path.Combine(Argument("-save-dir", Application.persistentDataPath), "unity-slot-v2.json");
             buttonTexture = Solid(Ink); hoverTexture = Solid(Gold);
             landingCut = gameObject.AddComponent<LandingCut>();
             world.Build(data); RefreshContinue();
-            if (Environment.GetCommandLineArgs().Contains("-qa-playthrough")) StartCoroutine(Playthrough());
+            if (Environment.GetCommandLineArgs().Contains("-qa-opening")) StartCoroutine(OpeningPlaythrough());
+            else if (Environment.GetCommandLineArgs().Contains("-qa-playthrough")) StartCoroutine(Playthrough());
         }
         static Texture2D Solid(Color color) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, color); t.Apply(); return t; }
         void RefreshContinue()
@@ -123,6 +124,8 @@ namespace SilentAtoll
             bool captureMouse = !menu && error.Length == 0 && phase == "collect" && !inventoryOpen && Application.isFocused;
             Cursor.lockState = captureMouse ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !captureMouse;
             landingCut.Observe(menu ? "menu" : phase, Application.isFocused || qaMode ? Time.deltaTime : 0);
+            world.Opening.Synchronize(menu ? "menu" : phase, Session == null ? OpeningSequence.Duration : (float)Session.State["remaining"],
+                !Application.isFocused && !qaMode, Time.deltaTime);
             world.MapView = !menu && phase == "camp" && islandView;
             world.Show(phase, menu);
             world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], drift);
@@ -223,6 +226,13 @@ namespace SilentAtoll
         void DrawCinematic()
         {
             if (Session.Phase == "landing") return;
+            if (Session.Phase == "intro")
+            {
+                if (world.Opening.Subtitle.Length > 0)
+                    HudText(new Rect(200, 935, 1520, 65), world.Opening.Subtitle, 28, TextAnchor.MiddleCenter, new Color(.96f,.96f,.94f,.96f));
+                HudText(new Rect(1530, 1010, 330, 35), "Enter  건너뛰기", 18, TextAnchor.MiddleRight, new Color(1,1,1,.45f));
+                return;
+            }
             Box(0, 0, 1920, 120, Ink); Box(0, 850, 1920, 230, Ink);
             Text(90, 40, 1000, 60, "SILENT ATOLL  /  PROLOGUE", 28, Gold, true);
             string heading = Session.Phase == "intro" ? "엔진이 멈췄다." : Session.Phase == "parachute" ? "바람을 따라, 섬으로" : "모래 위에, 네 개의 발자국.";
@@ -412,6 +422,46 @@ namespace SilentAtoll
             int before = Session.BagCount; Execute(Interact);
             if (Session.BagCount != before + 1 || world.Supplies[index].activeSelf || !Session.HasPicked(key))
             { error = "Physical pickup did not remove exactly the targeted unit " + key; Application.Quit(14); yield break; }
+        }
+        IEnumerator OpeningPlaythrough()
+        {
+            string directory=Argument("-qa-dir", Path.Combine(Application.persistentDataPath,"OpeningQA")); Directory.CreateDirectory(directory);
+            string frames=Path.Combine(directory,"frames");Directory.CreateDirectory(frames);
+            world.Opening.ExportAudio(directory);
+            StartNew(12); bool calm=false, narration=false, failed=false, deployed=false, saved=false;
+            int frame=0; var times=new JArray(); float lastCapture=-1;
+            while(Session.Phase=="intro")
+            {
+                float t=OpeningSequence.Duration-(float)Session.State["remaining"];
+                narration |= world.Opening.NarrationPlaying;
+                if(t>2 && !calm)
+                { calm=!world.Opening.SmokeActive && world.Opening.DeployedMasks==0; yield return Capture(directory,"01-calm-narration"); }
+                if(t>10 && !failed)
+                { failed=world.Opening.SmokeActive; yield return Capture(directory,"02-engine-smoke"); }
+                if(t>5.7f && !saved)
+                {
+                    Save(); string before=Session.State.ToString(); Session=SurvivalSession.Load(data,savePath);
+                    saved=Session.State.ToString()==before;
+                    menu=true;yield return null;Continue();yield return null;
+                    saved &= world.Opening.NarrationPlaying;
+                }
+                if(t>13.2f && !deployed)
+                { deployed=world.Opening.DeployedMasks==108; yield return Capture(directory,"03-masks-deployed"); }
+                if(t-lastCapture>=.18f)
+                { times.Add(new JObject{["file"]=(frame++).ToString("000")+".png",["time"]=t});lastCapture=t;yield return Capture(frames,(frame-1).ToString("000")); }
+                yield return null;
+            }
+            yield return null;yield return Capture(directory,"04-collect-after-opening");
+            times.Add(new JObject{["file"]=frame.ToString("000")+".png",["time"]=OpeningSequence.Duration});
+            yield return Capture(frames,frame.ToString("000"));
+            File.WriteAllText(Path.Combine(directory,"frame-times.json"),times.ToString());
+            bool handoff=Session.Phase=="collect" && Session.BagCount==0 && world.Opening.DeployedMasks==108 && world.Opening.SmokeActive;
+            Save();menu=true;yield return null;Continue();yield return null;
+            bool restored=world.Opening.DeployedMasks==108 && world.Opening.SmokeActive;
+            var result=new JObject{["success"]=calm && narration && failed && deployed && saved && handoff && restored,
+                ["narration_audio"]=narration,["calm_before_failure"]=calm,["engine_smoke"]=failed,["oxygen_masks"]=world.Opening.DeployedMasks,
+                ["mid_opening_save_restore"]=saved,["automatic_collection_handoff"]=handoff,["emergency_restored_in_collection"]=restored,["error"]=error};
+            File.WriteAllText(Path.Combine(directory,"opening.json"),result.ToString());Application.Quit((bool)result["success"]?0:15);
         }
         IEnumerator Playthrough()
         {

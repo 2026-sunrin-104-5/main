@@ -50,3 +50,13 @@ staging area are omitted. Unity uses the terrain mesh for physical ground and
 selects a flat, dry coastal clearing for the landing and camp. Exported assets,
 texture, conversion report and upstream license are in `Unity/Assets/Art/Island/`.
 Credit is displayed in the game's main menu.
+
+## Opening narration and emergency effects
+
+The Korean opening script is original project text. Bundled WAV speech was
+synthesized using the installed macOS **Yuna** voice via `say`; the voice itself
+is not redistributed. `tools/build_opening_audio.py` regenerates the four clips.
+The runtime uses the bundled audio and does not depend on macOS speech services.
+Engine ambience, rupture, deployment hiss and emergency chime are synthesized by
+`OpeningSequence.cs`. Mask cups, reservoirs, straps, hatch animation and smoke
+texture/shader are original procedural assets in the runtime source.

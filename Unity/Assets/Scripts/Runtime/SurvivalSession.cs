@@ -50,7 +50,7 @@ namespace SilentAtoll
             Data = data;
             State = new JObject {
                 ["version"] = 2, ["phase"] = "intro", ["day"] = 1, ["status"] = "playing",
-                ["remaining"] = 8f, ["rng"] = seed == 0 ? 42u : seed,
+                ["remaining"] = OpeningSequence.Duration, ["rng"] = seed == 0 ? 42u : seed,
                 ["inventory"] = new JObject(), ["bag"] = new JObject(), ["taken"] = new JObject(),
                 ["picked_units"] = new JArray(),
                 ["people"] = new JArray(data.Characters.Values.Select(row => { var p = (JObject)row["initial_state"].DeepClone(); p["id"] = row["id"].DeepClone(); return p; })),

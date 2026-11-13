@@ -10,7 +10,7 @@ macOS 빌드는 `Unity/Builds/macOS/Silent Atoll.app`에 생성됩니다. 빌드
 
 ## 조작과 흐름
 
-- **시작:** 비행 컷신 → 기내 수집 → 낙하산 → 착륙 → 야영지.
+- **시작:** 한국어 내레이션이 흐르는 비행 → 엔진 고장과 연기 → 기내 전환·산소마스크 낙하 → 1인칭 물자 수집 → 낙하산 → 착륙 암전 → 야영지. 22초 오프닝은 자동으로 이어지며 Enter로 건너뛸 수 있습니다. 수집 중에도 연기·내려온 마스크·비상 조명이 유지됩니다.
 - **기내 수집:** 마우스로 둘러보고 WASD / 방향키로 이동합니다. 중앙 점으로 물자를 바라본 뒤 **E / Space / 좌클릭**으로 해당 물자 **1개**를 줍습니다. 통조림 6개·생수 6병·구급함·손전등·라디오·금속 부품 3개를 좌석, 갤리 선반, 위 수납함에 배치했습니다. 조준한 물자는 강조되며, 수납함 속 물자는 문을 열어야 수집할 수 있습니다. 벽과 좌석을 통과할 수 없습니다.
 - **위 수납함:** 수납함 문을 바라보고 **E**로 열고 닫습니다. 24개 문의 열림 상태와 각 물자의 수집 여부가 개별 저장됩니다.
 - **수집 화면:** 큰 조작 안내·제목·수집 알림 바 없이 작은 시간·가방 표시와 조준 대상의 짧은 문구만 표시합니다.
@@ -61,3 +61,13 @@ Unity 메뉴 **Silent Atoll → Build verified macOS player**로 빌드하거나
 이 모드는 기내 이동, 수납함 열기·닫기·저장, 물자 조준 수집, 보관함 반입, 비상구 탈출, 착륙을 실제 실행하고 스크린샷과 `playthrough.json`을 남깁니다.
 
 기존 Pygame 프로토타입은 보존되어 있습니다. 실행과 이전 데이터 구조는 [PYTHON_PROTOTYPE.md](PYTHON_PROTOTYPE.md)를 참고하세요.
+
+오프닝 연출은 `OpeningSequence.cs`의 같은 시간축으로 카메라·4개 음성·자막·엔진 연기·산소마스크 108개를 동기화합니다. 중간 저장과 이어하기에도 진행 시간을 복원합니다. 한국어 음성 WAV는 포함되어 있으며, macOS의 Yuna 음성으로 `python3 tools/build_opening_audio.py`를 실행해 재생성할 수 있습니다.
+
+```sh
+"Unity/Builds/macOS/Silent Atoll.app/Contents/MacOS/Silent Atoll" \
+  -qa-opening -qa-dir /tmp/atoll-opening-qa -save-dir /tmp/atoll-opening-save \
+  -logFile /tmp/atoll-opening-player.log
+```
+
+이 검증은 정상 비행, 음성 재생, 엔진 연기, 마스크 낙하, 자동 수집 전환 및 연출 중 저장 복원을 확인합니다.

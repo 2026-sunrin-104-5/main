@@ -13,6 +13,7 @@ namespace SilentAtoll
         public GameObject islandPrefab;
         public GameObject supplyPrefab;
         public Transform Depot;
+        public OpeningSequence Opening { get; private set; }
         public Vector3 CampPosition { get; private set; }
         public bool InspectIsland, MapView;
         MeshCollider islandGround;
@@ -112,8 +113,9 @@ namespace SilentAtoll
                 var lamp = new GameObject("Cabin practical light " + i); lamp.transform.SetParent(Aircraft.transform); lamp.transform.localPosition = new Vector3(0, 2.9f, -9 + i * 3.5f);
                 var l = lamp.AddComponent<Light>(); l.type = LightType.Point; l.range = 5; l.intensity = .65f; l.color = new Color(1, .89f, .72f);
             }
+            Opening = gameObject.AddComponent<OpeningSequence>(); Opening.Initialize(this);
             var staticMeshes = Aircraft.GetComponentsInChildren<MeshFilter>()
-                .Where(m => m.GetComponentInParent<OverheadBin>() == null && m.GetComponentInParent<Collectible>() == null)
+                .Where(m => m.GetComponentInParent<OverheadBin>() == null && m.GetComponentInParent<Collectible>() == null && m.GetComponentInParent<OxygenMaskRig>() == null)
                 .Select(m => m.gameObject).ToArray();
             StaticBatchingUtility.Combine(staticMeshes, Aircraft);
         }
@@ -180,7 +182,7 @@ namespace SilentAtoll
         public void Show(string phase, bool menu)
         {
             bool air = menu || phase == "intro" || phase == "collect";
-            ocean.position = new Vector3(0, air ? -7 : 0, 0);
+            ocean.position = new Vector3(0, air ? -90 : 0, 0);
             Aircraft.SetActive(air); Island.SetActive(!air); Avatar.SetActive(!menu && phase == "collect");
             Parachutist.SetActive(!menu && phase == "parachute");
         }
@@ -209,6 +211,7 @@ namespace SilentAtoll
         public void UpdateCamera(string phase, bool menu, float remaining, float drift)
         {
             View.rect = menu && !InspectTail && InspectNose == 0 ? new Rect(.38f, 0, .62f, 1) : new Rect(0, 0, 1, 1);
+            if (!menu && phase == "intro") { Opening.PositionCamera(View, remaining); return; }
             if (InspectIsland || MapView)
             {
                 View.fieldOfView = 49; View.rect = new Rect(0, 0, 1, 1);

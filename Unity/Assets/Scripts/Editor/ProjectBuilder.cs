@@ -204,6 +204,9 @@ public static class ProjectBuilder
         Debug.Log("PHYSICAL_SUPPLIES_OK individual pickup, duplicate rejection, closed bin, full bag, partial restore, legacy migration");
 
         Assert(game.Phase == "intro" && game.Stock("water") == 0, "no free aircraft supplies");
+        Assert((float)game.State["remaining"] == OpeningSequence.Duration, "new game includes full narrated opening");
+        foreach(string voice in new[]{"ordinary","across_the_sea","emergency","survive"})
+            Assert(Resources.Load<AudioClip>("Audio/Opening/"+voice)?.length > 1, "bundled Korean opening narration " + voice);
         game.NextScene();
         game.ToggleBin("OverheadHinge_1_10");
         Assert((bool)game.State["bins"]["OverheadHinge_1_10"], "overhead locker opens");

@@ -1,0 +1,11 @@
+{
+  "success": true,
+  "narration_audio": true,
+  "calm_before_failure": true,
+  "engine_smoke": true,
+  "oxygen_masks": 108,
+  "mid_opening_save_restore": true,
+  "automatic_collection_handoff": true,
+  "emergency_restored_in_collection": true,
+  "error": ""
+}
