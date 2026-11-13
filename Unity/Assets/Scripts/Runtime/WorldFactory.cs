@@ -16,6 +16,7 @@ namespace SilentAtoll
         public OpeningSequence Opening { get; private set; }
         public Vector3 CampPosition { get; private set; }
         public bool InspectIsland, MapView;
+        public bool InspectOcean;
         MeshCollider islandGround;
         Bounds islandBounds;
         Transform ocean;
@@ -52,9 +53,10 @@ namespace SilentAtoll
             RenderSettings.ambientLight = new Color(.49f, .57f, .62f); RenderSettings.fog = true; RenderSettings.fogColor = new Color(.51f, .68f, .74f); RenderSettings.fogDensity = .002f;
             DynamicGI.UpdateEnvironment();
             var cameraObject = new GameObject("Main Camera"); cameraObject.transform.SetParent(transform); cameraObject.tag = "MainCamera";
-            View = cameraObject.AddComponent<Camera>(); View.fieldOfView = 49; View.farClipPlane = 600;
+            View = cameraObject.AddComponent<Camera>(); View.fieldOfView = 49; View.farClipPlane = 5000;
             View.backgroundColor = RenderSettings.fogColor; View.clearFlags = CameraClearFlags.Skybox; cameraObject.AddComponent<AudioListener>(); cameraObject.AddComponent<CabinLighting>();
-            ocean = Part(PrimitiveType.Plane, "Ocean", transform, new Vector3(0, -7, 0), Vector3.one * 100, Mat("Deep water", new Color(.09f, .32f, .4f))).transform;
+            ocean = new GameObject("Ocean").transform; ocean.SetParent(transform,false);
+            ocean.gameObject.AddComponent<OceanSurface>().Initialize(View);
             Aircraft = Instantiate(aircraftPrefab, transform); Aircraft.name = "SilentAtoll Passenger / Authored FBX";
             foreach (var hinge in Aircraft.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith("OverheadHinge_")))
             {
@@ -212,6 +214,18 @@ namespace SilentAtoll
         {
             View.rect = menu && !InspectTail && InspectNose == 0 ? new Rect(.38f, 0, .62f, 1) : new Rect(0, 0, 1, 1);
             if (!menu && phase == "intro") { Opening.PositionCamera(View, remaining); return; }
+            if (InspectOcean)
+            {
+                Vector3 shore=CampPosition;
+                for (int step=1;step<=60;step++)
+                {
+                    Vector3 sample=CampPosition+Vector3.back*step;
+                    if (!GroundAt(sample,out var ground) || ground.point.y<.05f) { shore=sample;break; }
+                }
+                View.rect=new Rect(0,0,1,1);View.fieldOfView=60;View.nearClipPlane=.1f;
+                View.transform.position=shore+new Vector3(7,3,-14);
+                View.transform.LookAt(shore+new Vector3(-3,0,7));return;
+            }
             if (InspectIsland || MapView)
             {
                 View.fieldOfView = 49; View.rect = new Rect(0, 0, 1, 1);
@@ -223,12 +237,28 @@ namespace SilentAtoll
                 View.fieldOfView = 40;
                 View.transform.position = InspectNose == 1 ? new Vector3(10, 5, 24) : new Vector3(14, 2, 14);
                 View.transform.LookAt(new Vector3(0, 1.8f, 14));
-                if (InspectNose >= 3)
+                if (InspectNose == 3 || InspectNose == 4 || InspectNose == 8)
                 {
-                    float y = InspectNose == 3 ? 2.62f : 1.7f;
-                    float z = InspectNose == 3 ? 9.81f : 10.2f;
+                    float y = InspectNose == 3 ? 1.85f : 1.7f;
+                    float z = InspectNose == 3 ? 9.81f : InspectNose == 8 ? -10.2f : 10.6f;
                     View.transform.position = new Vector3(InspectNose == 3 ? 3.25f : 6, y, z);
                     View.transform.LookAt(new Vector3(1.8f, y, z));
+                }
+                if (InspectNose == 5)
+                {
+                    View.fieldOfView=70;View.nearClipPlane=.025f;View.transform.position=new Vector3(1.55f,1.8f,.51f);
+                    View.transform.LookAt(new Vector3(2.09f,1.85f,.51f));
+                }
+                if (InspectNose == 6 || InspectNose == 7)
+                {
+                    View.fieldOfView=48;View.transform.position=InspectNose==6?new Vector3(-9.4f,1.8f,2.2f):new Vector3(-9,0,-4.8f);
+                    View.transform.LookAt(new Vector3(-5.7f,.45f,-.9f));
+                }
+                if (InspectNose == 9 || InspectNose == 10)
+                {
+                    int side=InspectNose==9?-1:1;View.fieldOfView=48;
+                    View.transform.position=new Vector3(side*8,5,-.6f);
+                    View.transform.LookAt(new Vector3(side*6,.9f,-2));
                 }
                 return;
             }

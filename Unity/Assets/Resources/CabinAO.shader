@@ -12,20 +12,24 @@ Shader "SilentAtoll/CabinAO"
             #include "UnityCG.cginc"
             sampler2D _MainTex;
             sampler2D _CameraDepthNormalsTexture;
+            UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float4 _MainTex_TexelSize;
             fixed4 frag(v2f_img i) : SV_Target
             {
-                float d; float3 n;
-                DecodeDepthNormal(tex2D(_CameraDepthNormalsTexture, i.uv), d, n);
-                float eye = d * _ProjectionParams.z;
+                float3 n=DecodeViewNormalStereo(tex2D(_CameraDepthNormalsTexture,i.uv));
+                // DepthNormals packs linear depth into 16 bits. A long ocean
+                // far plane makes its quantisation visible as bands on wings.
+                // Read hardware depth for centimetre-scale contact shading.
+                float eye=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,i.uv));
                 float radius = clamp(0.12 / max(eye, .4), .001, .025);
                 float2 offsets[8] = { float2(1,0),float2(-1,0),float2(0,1),float2(0,-1),float2(.7,.7),float2(-.7,.7),float2(.7,-.7),float2(-.7,-.7) };
                 float occlusion = 0;
                 for (int k = 0; k < 8; k++)
                 {
-                    float neighbour; float3 nn;
-                    DecodeDepthNormal(tex2D(_CameraDepthNormalsTexture, i.uv + offsets[k] * radius), neighbour, nn);
-                    float delta = eye - neighbour * _ProjectionParams.z;
+                    float2 uv=i.uv+offsets[k]*radius;
+                    float3 nn=DecodeViewNormalStereo(tex2D(_CameraDepthNormalsTexture,uv));
+                    float neighbour=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
+                    float delta = eye - neighbour;
                     occlusion += smoothstep(.018,.07,delta) * (1 - smoothstep(.1,.38,delta)) * (.4 + .6 * (1 - abs(dot(n,nn))));
                 }
                 fixed4 color = tex2D(_MainTex,i.uv);

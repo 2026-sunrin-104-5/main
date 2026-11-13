@@ -2,8 +2,8 @@
   "unity": "6000.3.19f1",
   "native_engine_checks": "passed",
   "macos_build": "passed",
-  "source_polygons": 1383968,
-  "imported_triangles": 2773312,
+  "source_polygons": 1378408,
+  "imported_triangles": 2760696,
   "resolution": [
     1920,
     1080
@@ -51,5 +51,27 @@
     "bundled_spoken_clips": 3,
     "audio_language": "en-US",
     "subtitle_language": "ko-KR"
+  },
+  "airframe_fit": {
+    "window_center_height": 1.85,
+    "seated_eye_height": 1.8,
+    "closed_engine_mounts": 2,
+    "engine_mount_boundary_edges": 0,
+    "cabin_windows": 42,
+    "minimum_exit_clearance": 0.125,
+    "closed_outward_wing_shells": 2,
+    "raised_wing_lines": 0,
+    "wing_and_exit_native_views": "verified both wings and front/rear exits",
+    "contact_shading_depth": "hardware depth; no visible quantisation bands"
+  },
+  "ocean": {
+    "animated_swell": true,
+    "depth_shallows_and_shore_foam": true,
+    "sun_and_sky_reflection": true,
+    "distance_filtering": true,
+    "native_frames": 40,
+    "capture_seconds": 5.88326263,
+    "water_region_mean_rgb_change": 16.03,
+    "native_playthrough_average_fps": 91.6
   }
 }

@@ -125,6 +125,15 @@ def save_aircraft(root):
         group='Seats' if o.name.startswith(('Seat_','Detail_Seat')) else 'Lockers' if o.name.startswith(('Overhead','Locker_','Cutaway_Bin')) else 'Airframe and cabin'
         counts[group]=counts.get(group,0)+len(o.data.polygons)
     report['by_geometry']=counts
+    windows=[o for o in meshes if o.name.startswith('CabinWindow_') and o.name.endswith('_Glass')]
+    if windows:
+        from aircraft_windows import DOOR_CENTERS, DOOR_HALF_WIDTH, WINDOW_HALF_WIDTH
+        clearance=min(abs(o.data.vertices[0].co.y-door)-DOOR_HALF_WIDTH-WINDOW_HALF_WIDTH for o in windows for door in DOOR_CENTERS)
+        report['windows']={'count':len(windows),'center_height':round(windows[0].data.vertices[0].co.z,3),'seated_eye_height':1.8,'minimum_exit_clearance':round(clearance,3)}
+    wings=[o for o in meshes if o.name.startswith('Swept_MainWing_')]
+    report['wings']={'count':len(wings),'closed_outward_normals':all(o.get('closed_outward_normals',False) for o in wings),'raised_control_seams':sum(o.name.startswith('Wing_ControlSeam_') for o in meshes)}
+    pylons=[o for o in meshes if o.name.startswith('Engine_Pylon_')]
+    report['engine_mounts']={'count':len(pylons),'closed_volume':all(o.get('closed_volume',False) for o in pylons),'boundary_edges':sum(o.get('boundary_edges',-1) for o in pylons)}
     report['nose']={'rounded_radome':True,'tangent_cabin_join':True,'separate_framed_glazing':True}
     report_path.write_text(json.dumps(report,indent=2)+'\n')
     bpy.ops.object.select_all(action='SELECT')

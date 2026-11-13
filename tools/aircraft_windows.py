@@ -8,6 +8,13 @@ import bmesh
 from mathutils import Vector
 
 
+WINDOW_CENTER_HEIGHT = 1.85
+WINDOW_ANGLE = math.asin((WINDOW_CENTER_HEIGHT - 1.65) / 2.1)
+DOOR_CENTERS = (-10.2, 10.6)
+DOOR_HALF_WIDTH = .43
+WINDOW_HALF_WIDTH = .235
+DOOR_CLEARANCE = .1
+
 def repair_cabin_exterior():
     mats=bpy.data.materials
     paint=mats['Fuselage_Pearl'];glass=mats['Smoked_Aviation_Glass']
@@ -25,7 +32,7 @@ def repair_cabin_exterior():
 
     count=96
     def point(side,y,u,v,r):
-        a=.48+v/2.1
+        a=WINDOW_ANGLE+v/2.1
         return (side*r*math.cos(a),y+u,1.65+r*math.sin(a))
     def outline(w,h):
         return [(math.copysign(abs(math.cos(a))**.5,math.cos(a))*w,
@@ -58,6 +65,10 @@ def repair_cabin_exterior():
         cutters=[]
         for row in range(23):
             y=-10.65+row*.93
+            # Leave a solid pressure-shell panel across each full-height exit.
+            # The rim and reveal must also remain clear, not just the glass.
+            if any(abs(y-door)<DOOR_HALF_WIDTH+WINDOW_HALF_WIDTH+DOOR_CLEARANCE for door in DOOR_CENTERS):
+                continue
             verts=[point(side,y,u,v,r) for r in (1.98,2.17) for u,v in outline(.192,.267)]
             verts.extend((point(side,y,0,0,1.98),point(side,y,0,0,2.17)))
             faces=[(i,(i+1)%count,count+(i+1)%count,count+i) for i in range(count)]
@@ -101,7 +112,11 @@ def repair_cabin_exterior():
         for f in obj.data.polygons:f.use_smooth=False
     clipped_panel('Galley_Bulkhead',9.94,10.06,.55,2.75,1.95,trim)
     clipped_panel('Walkable_CabinFloor',-12,12,.28,.56,1.75,mats['Aisle_Carpet'])
-    print('CABIN_EXTERIOR_REPAIRED: 46 matched rounded windows; no raised stripe; panels contained inside shell',flush=True)
+    windows=[o for o in bpy.data.objects if o.name.startswith('CabinWindow_') and o.name.endswith('_Glass')]
+    for o in windows:
+        center=o.data.vertices[0].co.y
+        assert all(abs(center-door)>DOOR_HALF_WIDTH+WINDOW_HALF_WIDTH+DOOR_CLEARANCE for door in DOOR_CENTERS)
+    print(f'CABIN_EXTERIOR_REPAIRED: {len(windows)} matched rounded windows; exits kept clear; panels contained inside shell',flush=True)
 
 
 if __name__=='__main__':

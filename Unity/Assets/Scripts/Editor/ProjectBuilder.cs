@@ -289,6 +289,10 @@ public static class ProjectBuilder
         Assert((int)geometry["polygons"] > 900000, "authored aircraft exceeds 900000 actual polygons");
         long importedTriangles = AssetDatabase.LoadAllAssetsAtPath(Model).OfType<Mesh>().Sum(mesh => (long)mesh.triangles.Length / 3);
         Assert(importedTriangles >= (long)geometry["triangles"] * .99, "detailed mesh reaches the Unity importer");
+        Assert((int)geometry["engine_mounts"]["count"]==2 && (bool)geometry["engine_mounts"]["closed_volume"] && (int)geometry["engine_mounts"]["boundary_edges"]==0, "engine mounts are closed solids");
+        Assert((int)geometry["wings"]["count"]==2 && (bool)geometry["wings"]["closed_outward_normals"] && (int)geometry["wings"]["raised_control_seams"]==0, "both wing shells face outward without raised lines");
+        Assert((float)geometry["windows"]["minimum_exit_clearance"]>=.1f, "cabin glazing clears every exit");
+        Assert(Resources.Load<Shader>("OceanWater")!=null, "ocean shader is bundled");
         Debug.Log("GEOMETRY_OK polygons=" + geometry["polygons"] + " imported_triangles=" + importedTriangles);
         var island = JObject.Parse(File.ReadAllText("Assets/Art/Island/ImportReport.json"));
         var islandMeshes = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Island/TropicalIsland.fbx").OfType<Mesh>().ToArray();

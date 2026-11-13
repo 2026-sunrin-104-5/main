@@ -487,6 +487,18 @@ namespace SilentAtoll
             yield return null; yield return Capture(directory, "01d-window");
             world.InspectNose = 4;
             yield return null; yield return Capture(directory, "01e-door");
+            world.InspectNose = 5;
+            yield return null; yield return Capture(directory,"01f-seated-window");
+            world.InspectNose = 6;
+            yield return null; yield return Capture(directory,"01g-engine-mount");
+            world.InspectNose = 7;
+            yield return null; yield return Capture(directory,"01h-engine-mount-rear");
+            world.InspectNose = 8;
+            yield return null; yield return Capture(directory,"01i-rear-door");
+            world.InspectNose = 9;
+            yield return null; yield return Capture(directory,"01j-left-wing");
+            world.InspectNose = 10;
+            yield return null; yield return Capture(directory,"01k-right-wing");
             world.InspectNose = 0; hideInterface = false;
             StartNew(12); Session.NextScene(); yield return null; yield return Capture(directory, "02-cabin");
             foreach (string key in new[] { "light:0", "water_a:1", "water_a:0", "food_a:0", "food_a:1" })
@@ -558,6 +570,19 @@ namespace SilentAtoll
             yield return Capture(directory, "05-camp"); Save();
             hideInterface = true; yield return Capture(directory, "06-island-camp");
             world.InspectIsland = true; yield return null; yield return Capture(directory, "07-island-overview");
+            world.InspectIsland = false;world.InspectOcean=true;
+            yield return null;yield return Capture(directory,"07a-ocean-shore");
+            string oceanFrames=Path.Combine(directory,"ocean-frames");Directory.CreateDirectory(oceanFrames);
+            var oceanTimes=new JArray();float oceanStart=Time.time;
+            for(int waterFrame=0;waterFrame<40;waterFrame++)
+            {
+                string file=waterFrame.ToString("000");
+                oceanTimes.Add(new JObject{["file"]=file+".png",["time"]=Time.time-oceanStart});
+                yield return Capture(oceanFrames,file);yield return new WaitForSeconds(.07f);
+            }
+            File.WriteAllText(Path.Combine(directory,"ocean-frame-times.json"),oceanTimes.ToString());
+            yield return Capture(directory,"07b-ocean-waves");
+            world.InspectOcean=false;
             world.InspectIsland = false; hideInterface = false;
             islandView = true; yield return null; yield return Capture(directory, "08-island-map-ui");
             islandView = false;

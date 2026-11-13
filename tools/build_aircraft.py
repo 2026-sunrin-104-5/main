@@ -180,13 +180,6 @@ def airfoil(name, side, root_y, root_chord, span, tip_chord, sweep, elevation, m
 for side in (-1,1):
     airfoil(f'Swept_MainWing_{side}',side,2.2,7.6,14.3,1.8,7.1,.65,PAINT)
     airfoil(f'Horizontal_Stabilizer_{side}',side,-13.3,4.2,5.3,1.35,3,3,TEAL,.1)
-    for fraction in (.48,.69,.88):
-        points=[]
-        for step in range(22):
-            t=.04+step/21*.9
-            chord=7.6*(1-t)+1.8*t
-            points.append((side*(1.75+14.3*t),2.2-7.1*t-chord*fraction,.65+14.3*t*.07+.12))
-        line(f'Wing_ControlSeam_{side}_{fraction}',points,DARK,.008)
     x=side*16.05
     mesh(f'Blended_Winglet_{side}',[(x,-4.9,1.65),(x,-6.75,1.65),(x+side*.48,-7.3,3.4),(x+side*.3,-6.2,3.8)],[(0,1,2,3)],TEAL)
     cx,cz=side*5.7,-.68
@@ -207,7 +200,7 @@ for side in (-1,1):
     spinner.name=f'Fan_Spinner_{side}'
     spinner.scale=(.23,.57,.23)
     finish(spinner,DARK)
-    mesh(f'Engine_Pylon_{side}',[(cx-.17,-.7,-.2),(cx+.17,-.7,-.2),(cx+.17,-1.5,1),(cx-.17,-1.5,1),(cx-.17,1.1,-.2),(cx+.17,1.1,-.2),(cx+.17,.6,1),(cx-.17,.6,1)],[(0,1,2,3),(4,7,6,5),(0,3,7,4),(1,5,6,2)],PAINT)
+
 
 mesh('Swept_Vertical_Stabilizer',[(-.13,-12.6,3.05),(-.08,-16.1,8.3),(-.07,-18.2,8.1),(-.12,-18.8,2.8),(.13,-12.6,3.05),(.08,-16.1,8.3),(.07,-18.2,8.1),(.12,-18.8,2.8)],[(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),(2,6,7,3)],TEAL)
 line('Tail_RudderSeam',[(.14,-17.1,7.9),(.14,-18.2,3)],DARK,.012)
@@ -260,6 +253,8 @@ from detail_aircraft import detail_model
 detail_model(ROOT)
 from aircraft_tail import rebuild_tail
 rebuild_tail(ROOT)
+from aircraft_engines import rebuild_engine_mounts
+rebuild_engine_mounts()
 from aircraft_windows import repair_cabin_exterior
 repair_cabin_exterior()
 from aircraft_nose import save_aircraft

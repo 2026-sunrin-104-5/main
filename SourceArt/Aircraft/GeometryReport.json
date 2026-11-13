@@ -1,9 +1,9 @@
 {
-  "objects": 2948,
-  "polygons": 1383968,
-  "triangles": 2773312,
+  "objects": 2922,
+  "polygons": 1378408,
+  "triangles": 2760696,
   "by_geometry": {
-    "Airframe and cabin": 151136,
+    "Airframe and cabin": 145576,
     "Lockers": 131616,
     "Seats": 1101216
   },
@@ -17,5 +17,21 @@
     "rounded_radome": true,
     "tangent_cabin_join": true,
     "separate_framed_glazing": true
+  },
+  "windows": {
+    "count": 42,
+    "center_height": 1.85,
+    "seated_eye_height": 1.8,
+    "minimum_exit_clearance": 0.125
+  },
+  "engine_mounts": {
+    "count": 2,
+    "closed_volume": true,
+    "boundary_edges": 0
+  },
+  "wings": {
+    "count": 2,
+    "closed_outward_normals": true,
+    "raised_control_seams": 0
   }
 }

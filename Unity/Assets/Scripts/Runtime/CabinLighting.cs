@@ -9,7 +9,7 @@ namespace SilentAtoll
         Material effect;
         void Awake()
         {
-            GetComponent<Camera>().depthTextureMode |= DepthTextureMode.DepthNormals;
+            GetComponent<Camera>().depthTextureMode |= DepthTextureMode.DepthNormals | DepthTextureMode.Depth;
             var shader = Resources.Load<Shader>("CabinAO");
             if (shader != null && shader.isSupported) effect = new Material(shader);
         }
