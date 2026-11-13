@@ -228,6 +228,8 @@ namespace SilentAtoll
             if (Session.Phase == "landing") return;
             if (Session.Phase == "intro")
             {
+                if (world.Opening.SubtitleSpeaker.Length > 0)
+                    HudText(new Rect(200, 908, 1520, 30), world.Opening.SubtitleSpeaker, 17, TextAnchor.MiddleCenter, new Color(.83f,.88f,.91f,.8f));
                 if (world.Opening.Subtitle.Length > 0)
                     HudText(new Rect(200, 935, 1520, 65), world.Opening.Subtitle, 28, TextAnchor.MiddleCenter, new Color(.96f,.96f,.94f,.96f));
                 HudText(new Rect(1530, 1010, 330, 35), "Enter  건너뛰기", 18, TextAnchor.MiddleRight, new Color(1,1,1,.45f));
@@ -428,12 +430,19 @@ namespace SilentAtoll
             string directory=Argument("-qa-dir", Path.Combine(Application.persistentDataPath,"OpeningQA")); Directory.CreateDirectory(directory);
             string frames=Path.Combine(directory,"frames");Directory.CreateDirectory(frames);
             world.Opening.ExportAudio(directory);
-            StartNew(12); bool calm=false, narration=false, failed=false, deployed=false, saved=false;
+            StartNew(12); bool calm=false, narration=false, broadcast=false, thought=false, failed=false, deployed=false, saved=false;
             int frame=0; var times=new JArray(); float lastCapture=-1;
             while(Session.Phase=="intro")
             {
                 float t=OpeningSequence.Duration-(float)Session.State["remaining"];
                 narration |= world.Opening.NarrationPlaying;
+                broadcast |= world.Opening.AnnouncementPlaying && !world.Opening.NarrationPlaying;
+                if(world.Opening.ThoughtShowing && !thought)
+                {
+                    thought=!world.Opening.NarrationPlaying && !world.Opening.AnnouncementPlaying
+                        && world.Opening.Subtitle.StartsWith("(") && world.Opening.Subtitle.EndsWith(")");
+                    yield return Capture(directory,"03a-silent-thought");
+                }
                 if(t>2 && !calm)
                 { calm=!world.Opening.SmokeActive && world.Opening.DeployedMasks==0; yield return Capture(directory,"01-calm-narration"); }
                 if(t>10 && !failed)
@@ -458,8 +467,8 @@ namespace SilentAtoll
             bool handoff=Session.Phase=="collect" && Session.BagCount==0 && world.Opening.DeployedMasks==108 && world.Opening.SmokeActive;
             Save();menu=true;yield return null;Continue();yield return null;
             bool restored=world.Opening.DeployedMasks==108 && world.Opening.SmokeActive;
-            var result=new JObject{["success"]=calm && narration && failed && deployed && saved && handoff && restored,
-                ["narration_audio"]=narration,["calm_before_failure"]=calm,["engine_smoke"]=failed,["oxygen_masks"]=world.Opening.DeployedMasks,
+            var result=new JObject{["success"]=calm && narration && broadcast && thought && failed && deployed && saved && handoff && restored,
+                ["narration_audio"]=narration,["separate_cabin_broadcast"]=broadcast,["silent_parenthesized_thought"]=thought,["calm_before_failure"]=calm,["engine_smoke"]=failed,["oxygen_masks"]=world.Opening.DeployedMasks,
                 ["mid_opening_save_restore"]=saved,["automatic_collection_handoff"]=handoff,["emergency_restored_in_collection"]=restored,["error"]=error};
             File.WriteAllText(Path.Combine(directory,"opening.json"),result.ToString());Application.Quit((bool)result["success"]?0:15);
         }

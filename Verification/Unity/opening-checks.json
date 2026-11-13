@@ -1,6 +1,8 @@
 {
   "success": true,
   "narration_audio": true,
+  "separate_cabin_broadcast": true,
+  "silent_parenthesized_thought": true,
   "calm_before_failure": true,
   "engine_smoke": true,
   "oxygen_masks": 108,

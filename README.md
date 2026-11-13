@@ -62,7 +62,7 @@ Unity 메뉴 **Silent Atoll → Build verified macOS player**로 빌드하거나
 
 기존 Pygame 프로토타입은 보존되어 있습니다. 실행과 이전 데이터 구조는 [PYTHON_PROTOTYPE.md](PYTHON_PROTOTYPE.md)를 참고하세요.
 
-오프닝 연출은 `OpeningSequence.cs`의 같은 시간축으로 카메라·4개 음성·자막·엔진 연기·산소마스크 108개를 동기화합니다. 중간 저장과 이어하기에도 진행 시간을 복원합니다. 한국어 음성 WAV는 포함되어 있으며, macOS의 Yuna 음성으로 `python3 tools/build_opening_audio.py`를 실행해 재생성할 수 있습니다.
+오프닝 연출은 `OpeningSequence.cs`의 같은 시간축으로 카메라·일반 내레이션·기내 방송·무음 속마음 자막·엔진 연기·산소마스크 108개를 동기화합니다. 중간 저장과 이어하기에도 진행 시간을 복원합니다. 대사는 `data/opening_dialogue.json`에서 `narration`, `cabin_announcement`, `thought`로 나눕니다. 일반 내레이션(InJoon Neural)과 스피커 음색의 기내 방송(SunHi Neural)은 별도 음성·재생 채널을 사용합니다. 속마음은 음성 없이 괄호로만 표시합니다. 한국어 음성 WAV는 포함되어 있으며 FFmpeg를 설치한 환경에서 `uv run --with edge-tts==7.3.1 tools/build_opening_audio.py`로 재생성합니다. 생성 시에만 네트워크를 사용하며 게임 실행에는 네트워크가 필요 없습니다.
 
 ```sh
 "Unity/Builds/macOS/Silent Atoll.app/Contents/MacOS/Silent Atoll" \

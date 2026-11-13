@@ -1,0 +1,38 @@
+{
+  "narration": [
+    {
+      "id": "ordinary",
+      "at": 0.8,
+      "text": "그때까진 평범한 비행이었다.",
+      "voice": "ko-KR-InJoonNeural",
+      "rate": "-5%",
+      "pitch": "-2Hz"
+    },
+    {
+      "id": "across_the_sea",
+      "at": 4.8,
+      "text": "창밖엔 끝없는 바다만 보였다.",
+      "voice": "ko-KR-InJoonNeural",
+      "rate": "-5%",
+      "pitch": "-2Hz"
+    }
+  ],
+  "cabin_announcement": [
+    {
+      "id": "emergency",
+      "at": 12.5,
+      "text": "승객 여러분, 산소마스크를 착용해 주십시오.",
+      "voice": "ko-KR-SunHiNeural",
+      "rate": "+0%",
+      "pitch": "+0Hz"
+    }
+  ],
+  "thought": [
+    {
+      "id": "survive",
+      "at": 18.0,
+      "duration": 3.5,
+      "text": "먹을 것부터 챙겨야 해."
+    }
+  ]
+}

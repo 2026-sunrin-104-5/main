@@ -205,8 +205,11 @@ public static class ProjectBuilder
 
         Assert(game.Phase == "intro" && game.Stock("water") == 0, "no free aircraft supplies");
         Assert((float)game.State["remaining"] == OpeningSequence.Duration, "new game includes full narrated opening");
-        foreach(string voice in new[]{"ordinary","across_the_sea","emergency","survive"})
-            Assert(Resources.Load<AudioClip>("Audio/Opening/"+voice)?.length > 1, "bundled Korean opening narration " + voice);
+        var openingDialogue=OpeningDialogue.Load();
+        Assert(openingDialogue.Select(d=>d.Kind).Distinct().Count()==3, "narration, PA and thought are separate roles");
+        Assert(openingDialogue.Where(d=>d.Kind!=OpeningDialogueKind.Thought).All(d=>d.Clip!=null && d.Clip.length>1), "spoken channels have bundled audio");
+        Assert(openingDialogue.Where(d=>d.Kind==OpeningDialogueKind.Thought).All(d=>d.Clip==null && d.Subtitle.StartsWith("(") && d.Subtitle.EndsWith(")")), "inner thoughts are silent parenthesized text");
+        Assert(Resources.Load<AudioClip>("Audio/Opening/survive")==null, "inner thought speech asset removed");
         game.NextScene();
         game.ToggleBin("OverheadHinge_1_10");
         Assert((bool)game.State["bins"]["OverheadHinge_1_10"], "overhead locker opens");

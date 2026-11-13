@@ -53,10 +53,17 @@ Credit is displayed in the game's main menu.
 
 ## Opening narration and emergency effects
 
-The Korean opening script is original project text. Bundled WAV speech was
-synthesized using the installed macOS **Yuna** voice via `say`; the voice itself
-is not redistributed. `tools/build_opening_audio.py` regenerates the four clips.
-The runtime uses the bundled audio and does not depend on macOS speech services.
+The Korean opening script is original project text in `data/opening_dialogue.json`.
+Bundled WAV speech uses Microsoft's **ko-KR-InJoonNeural** (general narration)
+and **ko-KR-SunHiNeural** (cabin PA) voices, generated with `edge-tts` 7.3.1.
+Source: https://github.com/rany2/edge-tts
+Voice reference: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts
+
+`tools/build_opening_audio.py` stages and validates all three spoken clips before
+replacing bundled audio. Cabin PA audio is band-limited and compressed for a
+speaker sound. Inner thoughts have no audio clip and are displayed in parentheses
+only. Narration and PA have separate runtime AudioSources. Asset generation uses
+the network; the Unity player uses bundled WAV files offline.
 Engine ambience, rupture, deployment hiss and emergency chime are synthesized by
 `OpeningSequence.cs`. Mask cups, reservoirs, straps, hatch animation and smoke
 texture/shader are original procedural assets in the runtime source.

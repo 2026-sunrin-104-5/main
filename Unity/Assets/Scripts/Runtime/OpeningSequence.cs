@@ -14,20 +14,20 @@ namespace SilentAtoll
         public int DeployedMasks => masks.Count(m => m.gameObject.activeSelf);
         public float Elapsed { get; private set; }
         public string Subtitle { get; private set; } = "";
-        public bool NarrationPlaying => voice.isPlaying;
+        public bool NarrationPlaying => narrator.isPlaying;
+        public bool AnnouncementPlaying => announcement.isPlaying;
+        public bool ThoughtShowing => cue?.Kind == OpeningDialogueKind.Thought;
+        public string SubtitleSpeaker => cue?.Kind == OpeningDialogueKind.CabinAnnouncement ? "기내 방송" : "";
         public readonly List<OxygenMaskRig> masks = new List<OxygenMaskRig>();
-        static readonly float[] CueTimes={.8f,4.8f,12.5f,18f};
-        static readonly string[] ClipNames={"ordinary","across_the_sea","emergency","survive"};
-        static readonly string[] Lines={"그날도, 평범한 비행이었다.","우리는 바다 건너의 일상을 향하고 있었다.","비상 상황입니다. 내려온 산소마스크를 착용해 주십시오.","살아남으려면, 지금 챙겨야 한다."};
         WorldFactory world;
         ParticleSystem smoke;
-        AudioSource voice,ambient,alarm,oneShot;
-        AudioClip[] clips;
+        AudioSource narrator,announcement,ambient,alarm,oneShot;
+        OpeningDialogue[] dialogue;
         AudioClip engineClip,alarmClip,ruptureClip,hissClip;
         Light[] lamps;
         Color[] lampColors;
         float[] lampIntensities;
-        int cue=-1;
+        OpeningDialogue cue;
         float previousElapsed=-1,motion;
         bool wasActive,wasPaused;
         Material cupMaterial,bagMaterial,tubeMaterial,lidMaterial,smokeMaterial;
@@ -36,10 +36,10 @@ namespace SilentAtoll
         public void Initialize(WorldFactory scene)
         {
             world=scene;
-            voice=Source(.8f); ambient=Source(.12f); alarm=Source(.045f); oneShot=Source(.24f);
+            narrator=DialogueSource("General narration",.8f); announcement=DialogueSource("Cabin PA broadcast",.72f);
+            ambient=Source(.12f); alarm=Source(.045f); oneShot=Source(.24f);
             ambient.loop=alarm.loop=true;
-            clips=ClipNames.Select(n=>Resources.Load<AudioClip>("Audio/Opening/"+n)).ToArray();
-            if(clips.Any(c=>c==null)) throw new InvalidOperationException("Opening narration audio is missing");
+            dialogue=OpeningDialogue.Load();
             engineClip=Sound("Cabin engine ambience",2,(t,n)=>Mathf.Sin(t*2*Mathf.PI*110)*.13f+Mathf.Sin(t*2*Mathf.PI*55)*.1f+n*.13f);
             alarmClip=Sound("Cabin emergency chime",2,(t,n)=>t%2<.18f || t%2>.32f && t%2<.5f ? Mathf.Sin(t*2*Mathf.PI*780)*.3f : 0);
             ruptureClip=Sound("Engine rupture",1.5f,(t,n)=>(n*.65f+Mathf.Sin(t*2*Mathf.PI*39)*.3f)*Mathf.Exp(-t*4));
@@ -48,6 +48,13 @@ namespace SilentAtoll
             lamps=world.Aircraft.GetComponentsInChildren<Light>().ToArray(); lampColors=lamps.Select(l=>l.color).ToArray(); lampIntensities=lamps.Select(l=>l.intensity).ToArray();
             BuildSmoke(); BuildMasks();
         }
+        AudioSource DialogueSource(string name,float volume)
+        {
+            var root=new GameObject(name);root.transform.SetParent(transform,false);
+            var source=root.AddComponent<AudioSource>();source.playOnAwake=false;source.spatialBlend=0;source.volume=volume;return source;
+        }
+        AudioSource CurrentSpeaker => cue == null || cue.Kind == OpeningDialogueKind.Thought ? null
+            : cue.Kind == OpeningDialogueKind.CabinAnnouncement ? announcement : narrator;
         AudioSource Source(float volume) { var a=gameObject.AddComponent<AudioSource>(); a.playOnAwake=false; a.spatialBlend=0; a.volume=volume; return a; }
         static AudioClip Sound(string name,float length,Func<float,float,float> sample)
         {
@@ -110,7 +117,7 @@ namespace SilentAtoll
             float t=phase=="intro" ? Mathf.Clamp(Duration-remaining,0,Duration) : Duration;
             if(!active)
             {
-                voice.Stop();ambient.Stop();alarm.Stop();oneShot.Stop();cue=-1;previousElapsed=-1;wasActive=false;Subtitle="";
+                narrator.Stop();announcement.Stop();ambient.Stop();alarm.Stop();oneShot.Stop();cue=null;previousElapsed=-1;wasActive=false;Subtitle="";
                 smoke.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);var e=smoke.emission;e.enabled=false;
                 foreach(var m in masks){m.gameObject.SetActive(false);m.Lid.gameObject.SetActive(false);}
                 for(int i=0;i<lamps.Length;i++){lamps[i].color=lampColors[i];lamps[i].intensity=lampIntensities[i];}
@@ -120,26 +127,34 @@ namespace SilentAtoll
             bool damaged=t>=FailureAt;
             var emission=smoke.emission;emission.enabled=damaged;
             if(damaged && !smoke.isPlaying && !paused) { smoke.Play(); if(!wasActive)smoke.Simulate(2,true,false); }
-            if(paused){smoke.Pause();voice.Pause();ambient.Pause();alarm.Pause();oneShot.Pause();}
+            if(paused){smoke.Pause();narrator.Pause();announcement.Pause();ambient.Pause();alarm.Pause();oneShot.Pause();}
             else
             {
-                if(wasPaused){voice.UnPause();ambient.UnPause();alarm.UnPause();oneShot.UnPause();}
+                if(wasPaused){narrator.UnPause();announcement.UnPause();ambient.UnPause();alarm.UnPause();oneShot.UnPause();}
                 if(!ambient.isPlaying)ambient.Play();ambient.volume=damaged?.055f:.12f;
                 if(damaged && !alarm.isPlaying)alarm.Play();
                 if(phase=="intro" && previousElapsed>=0 && previousElapsed<FailureAt && t>=FailureAt)oneShot.PlayOneShot(ruptureClip);
                 if(phase=="intro" && previousElapsed>=0 && previousElapsed<MasksAt && t>=MasksAt)oneShot.PlayOneShot(hissClip);
             }
-            int nextCue=-1;
-            if(phase=="intro")for(int i=0;i<clips.Length;i++)if(t>=CueTimes[i] && t<CueTimes[i]+clips[i].length)nextCue=i;
-            Subtitle=nextCue>=0 ? Lines[nextCue] : "";
+            var nextCue=phase=="intro" ? dialogue.LastOrDefault(d=>t>=d.At && t<d.At+d.Duration) : null;
+            Subtitle=nextCue?.Subtitle ?? "";
             if(nextCue!=cue)
             {
-                voice.Stop();cue=nextCue;
-                if(cue>=0){voice.clip=clips[cue];voice.time=Mathf.Clamp(t-CueTimes[cue],0,clips[cue].length-.01f);if(!paused)voice.Play();}
+                narrator.Stop();announcement.Stop();cue=nextCue;
+                var speaker=CurrentSpeaker;
+                if(speaker!=null)
+                {
+                    speaker.clip=cue.Clip;speaker.time=Mathf.Clamp(t-cue.At,0,cue.Clip.length-.01f);
+                    if(!paused)speaker.Play();
+                }
             }
-            else if(cue>=0 && !paused && !voice.isPlaying){voice.time=Mathf.Clamp(t-CueTimes[cue],0,clips[cue].length-.01f);voice.Play();}
-            if(cue>=0 && !paused && voice.isPlaying && Mathf.Abs(voice.time-(t-CueTimes[cue]))>.2f)
-                voice.time=Mathf.Clamp(t-CueTimes[cue],0,clips[cue].length-.01f);
+            var current=CurrentSpeaker;
+            if(current!=null && !paused)
+            {
+                float expected=Mathf.Clamp(t-cue.At,0,cue.Clip.length-.01f);
+                if(!current.isPlaying){current.time=expected;current.Play();}
+                else if(Mathf.Abs(current.time-expected)>.2f)current.time=expected;
+            }
             foreach(var m in masks){bool visible=t>=MasksAt;m.gameObject.SetActive(visible);m.Lid.gameObject.SetActive(visible);if(visible)m.Pose(t-MasksAt,motion);}
             for(int i=0;i<lamps.Length;i++){lamps[i].color=damaged?new Color(1,.55f,.32f):lampColors[i];lamps[i].intensity=lampIntensities[i]*(damaged?.55f:1);}
             previousElapsed=t;wasActive=true;wasPaused=paused;
