@@ -12,7 +12,7 @@ FFMPEG=shutil.which('ffmpeg');FFPROBE=shutil.which('ffprobe')
 if not FFMPEG or not FFPROBE:raise SystemExit('Install FFmpeg (ffmpeg and ffprobe) before generating opening audio')
 
 async def build_line(kind,line,staging):
- row=dict(id=line['id'],type=kind,at=line['at'],text=line['text'])
+ row=dict(id=line['id'],type=kind,at=line['at'],text=line.get('subtitle',line['text']),spoken_text=None if kind=='thought' else line['text'],audio_language=None if kind=='thought' else line['language'])
  if kind=='thought':return dict(row,clip=None,duration=line['duration'])
  mp3=staging/(line['id']+'.mp3');wav=staging/(line['id']+'.wav')
  cache=ROOT/'Unity/Library/VoiceBuildCache';cache.mkdir(parents=True,exist_ok=True)

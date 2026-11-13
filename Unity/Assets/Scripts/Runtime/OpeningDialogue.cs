@@ -10,14 +10,14 @@ namespace SilentAtoll
     /// <summary>Explicit dialogue roles: thoughts cannot load or play a voice clip.</summary>
     public sealed class OpeningDialogue
     {
-        public readonly string Id, Text;
+        public readonly string Id, Text, SpokenText, AudioLanguage;
         public readonly OpeningDialogueKind Kind;
         public readonly float At, Duration;
         public readonly AudioClip Clip;
         public string Subtitle => Kind == OpeningDialogueKind.Thought ? "(" + Text + ")" : Text;
         OpeningDialogue(JObject row)
         {
-            Id=(string)row["id"];Text=(string)row["text"];At=(float)row["at"];Duration=(float)row["duration"];
+            Id=(string)row["id"];Text=(string)row["text"];SpokenText=(string)row["spoken_text"];AudioLanguage=(string)row["audio_language"];At=(float)row["at"];Duration=(float)row["duration"];
             switch((string)row["type"])
             {
                 case "narration":Kind=OpeningDialogueKind.Narration;break;
@@ -27,10 +27,11 @@ namespace SilentAtoll
             }
             if(Kind == OpeningDialogueKind.Thought)
             {
-                if(row["clip"]?.Type != JTokenType.Null) throw new InvalidOperationException("Inner thoughts must have no voice clip");
+                if(row["clip"]?.Type != JTokenType.Null || !string.IsNullOrEmpty(SpokenText) || !string.IsNullOrEmpty(AudioLanguage)) throw new InvalidOperationException("Inner thoughts must have no voice clip");
             }
             else
             {
+                if(string.IsNullOrWhiteSpace(SpokenText) || string.IsNullOrWhiteSpace(AudioLanguage))throw new InvalidOperationException("Missing spoken text or audio language: "+Id);
                 Clip=Resources.Load<AudioClip>("Audio/Opening/"+(string)row["clip"]);
                 if(Clip==null || Mathf.Abs(Clip.length-Duration)>.1f)throw new InvalidOperationException("Missing or mismatched opening audio: "+Id);
             }

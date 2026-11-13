@@ -39,15 +39,17 @@
   "collection_hud": "visually verified: no title, control guide, notification bars or interaction panels",
   "opening": {
     "duration_seconds": 22,
-    "bundled_korean_narration_clips": 3,
     "engine_smoke": true,
     "deployed_masks": 108,
     "automatic_collection_start": true,
     "narration_save_resume": "passed",
     "emergency_collection_save_resume": "passed",
-    "narrator_voice": "ko-KR-InJoonNeural",
-    "cabin_pa_voice": "ko-KR-SunHiNeural",
+    "narrator_voice": "en-US-AndrewMultilingualNeural",
+    "cabin_pa_voice": "en-US-AvaMultilingualNeural",
     "separate_voice_channels": true,
-    "thoughts": "silent parenthesized text only"
+    "thoughts": "silent parenthesized text only",
+    "bundled_spoken_clips": 3,
+    "audio_language": "en-US",
+    "subtitle_language": "ko-KR"
   }
 }

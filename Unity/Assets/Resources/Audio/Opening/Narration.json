@@ -4,30 +4,38 @@
     "type": "narration",
     "at": 0.8,
     "text": "그때까진 평범한 비행이었다.",
+    "spoken_text": "Until then, it was just another flight.",
+    "audio_language": "en-US",
     "clip": "ordinary",
-    "duration": 3.671995
+    "duration": 2.904014
   },
   {
     "id": "across_the_sea",
     "type": "narration",
     "at": 4.8,
     "text": "창밖엔 끝없는 바다만 보였다.",
+    "spoken_text": "Outside, there was nothing but open ocean.",
+    "audio_language": "en-US",
     "clip": "across_the_sea",
-    "duration": 3.648005
+    "duration": 3.504014
   },
   {
     "id": "emergency",
     "type": "cabin_announcement",
     "at": 12.5,
     "text": "승객 여러분, 산소마스크를 착용해 주십시오.",
+    "spoken_text": "Ladies and gentlemen, please put on your oxygen masks.",
+    "audio_language": "en-US",
     "clip": "emergency",
-    "duration": 4.176009
+    "duration": 3.791995
   },
   {
     "id": "survive",
     "type": "thought",
     "at": 18.0,
     "text": "먹을 것부터 챙겨야 해.",
+    "spoken_text": null,
+    "audio_language": null,
     "clip": null,
     "duration": 3.5
   }

@@ -53,9 +53,9 @@ Credit is displayed in the game's main menu.
 
 ## Opening narration and emergency effects
 
-The Korean opening script is original project text in `data/opening_dialogue.json`.
-Bundled WAV speech uses Microsoft's **ko-KR-InJoonNeural** (general narration)
-and **ko-KR-SunHiNeural** (cabin PA) voices, generated with `edge-tts` 7.3.1.
+The English spoken script and Korean subtitles are original project text in `data/opening_dialogue.json`.
+Bundled WAV speech uses Microsoft's **en-US-AndrewMultilingualNeural** (general narration)
+and **en-US-AvaMultilingualNeural** (cabin PA) voices, generated with `edge-tts` 7.3.1.
 Source: https://github.com/rany2/edge-tts
 Voice reference: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts
 

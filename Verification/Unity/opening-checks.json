@@ -9,5 +9,7 @@
   "mid_opening_save_restore": true,
   "automatic_collection_handoff": true,
   "emergency_restored_in_collection": true,
-  "error": ""
+  "error": "",
+  "audio_language": "en-US",
+  "subtitle_language": "ko-KR"
 }

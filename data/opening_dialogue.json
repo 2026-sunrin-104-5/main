@@ -3,28 +3,34 @@
     {
       "id": "ordinary",
       "at": 0.8,
-      "text": "그때까진 평범한 비행이었다.",
-      "voice": "ko-KR-InJoonNeural",
+      "text": "Until then, it was just another flight.",
+      "voice": "en-US-AndrewMultilingualNeural",
       "rate": "-5%",
-      "pitch": "-2Hz"
+      "pitch": "-2Hz",
+      "subtitle": "그때까진 평범한 비행이었다.",
+      "language": "en-US"
     },
     {
       "id": "across_the_sea",
       "at": 4.8,
-      "text": "창밖엔 끝없는 바다만 보였다.",
-      "voice": "ko-KR-InJoonNeural",
+      "text": "Outside, there was nothing but open ocean.",
+      "voice": "en-US-AndrewMultilingualNeural",
       "rate": "-5%",
-      "pitch": "-2Hz"
+      "pitch": "-2Hz",
+      "subtitle": "창밖엔 끝없는 바다만 보였다.",
+      "language": "en-US"
     }
   ],
   "cabin_announcement": [
     {
       "id": "emergency",
       "at": 12.5,
-      "text": "승객 여러분, 산소마스크를 착용해 주십시오.",
-      "voice": "ko-KR-SunHiNeural",
+      "text": "Ladies and gentlemen, please put on your oxygen masks.",
+      "voice": "en-US-AvaMultilingualNeural",
       "rate": "+0%",
-      "pitch": "+0Hz"
+      "pitch": "+0Hz",
+      "subtitle": "승객 여러분, 산소마스크를 착용해 주십시오.",
+      "language": "en-US"
     }
   ],
   "thought": [
