@@ -61,12 +61,12 @@ namespace SilentAtoll
         public void StartNew(uint seed = 0)
         {
             Session = new SurvivalSession(data, seed == 0 ? unchecked((uint)DateTime.UtcNow.Ticks) : seed);
-            menu = false; islandView = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
+            menu = false; inventoryOpen = false; islandView = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
             world.PlacePlayer(Session.Position); Save(); RefreshSupplies();
         }
         void Continue()
         {
-            Session = SurvivalSession.Load(data, savePath); menu = false; outcome = ""; selected.RemoveAll();
+            Session = SurvivalSession.Load(data, savePath); menu = false; inventoryOpen = false; outcome = ""; selected.RemoveAll();
             world.PlacePlayer(Session.Position); RefreshSupplies();
             world.RestoreLook((float)Session.State["yaw"], (float)Session.State["pitch"]);
         }
@@ -128,6 +128,7 @@ namespace SilentAtoll
             world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], drift);
             if (Input.GetKeyDown(KeyCode.F11)) Screen.fullScreen = !Screen.fullScreen;
             if (menu || error.Length > 0 || Session == null) return;
+            if (Input.GetKeyDown(KeyCode.Escape) && phase == "collect" && inventoryOpen) { inventoryOpen = false; return; }
             if (Input.GetKeyDown(KeyCode.Escape) && islandView) { islandView = false; return; }
             if (Input.GetKeyDown(KeyCode.Escape)) { Execute(() => { Session.SetPosition(world.Avatar.transform.position); Save(); menu = true; }); return; }
             if (Session.Status != "playing") return;
@@ -229,38 +230,47 @@ namespace SilentAtoll
             Text(95, 880, 1350, 80, heading, 47, Paper, true); Text(95, 970, 1350, 70, caption, 26, Paper);
             if (Session.Phase == "intro" && Button(1450, 930, 370, "기내로 이동 →")) Execute(Session.NextScene);
         }
+        void HudText(Rect rect, string value, int size, TextAnchor alignment, Color color)
+        {
+            var style = new GUIStyle(GUI.skin.label) { font = font, fontSize = size, alignment = alignment, wordWrap = false };
+            // A one-pixel shadow keeps small type readable without a panel over the scene.
+            style.normal.textColor = new Color(0, 0, 0, .6f);
+            GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), value, style);
+            style.normal.textColor = color; GUI.Label(rect, value, style);
+        }
         void DrawCollection()
         {
-            Box(35, 25, 1850, 120, Ink); Text(70, 42, 1400, 65, "기내의 마지막 45초", 42, Paper, true);
-            Text(75, 103, 1330, 45, "WASD 이동 · 마우스 시선 · 조준 후 E / 좌클릭 줍기 · F 비상구 탈출 · Tab 가방 · Esc 저장 후 메인", 21, Paper);
-            Text(1630, 35, 230, 90, Mathf.CeilToInt((float)Session.State["remaining"]).ToString("00"), 64, Gold, true);
-            Box(956, 536, 8, 8, Paper);
+            var white = new Color(.95f, .95f, .93f, .9f);
+            int seconds = Mathf.CeilToInt((float)Session.State["remaining"]);
+            HudText(new Rect(1740, 44, 126, 50), $"00:{seconds:00}", 30, TextAnchor.MiddleRight,
+                seconds <= 10 ? new Color(1, .64f, .43f, .95f) : white);
             if (inventoryOpen)
             {
-            Box(35, 170, 325, 550, new Color(.045f, .14f, .17f, .94f));
-            Text(65, 190, 280, 60, $"가방 {Session.BagCount} / {SurvivalSession.CarryLimit}", 34, Gold, true);
-            int row = 0;
-            foreach (var item in data.Items)
-            { Text(65, 270 + row * 58, 280, 55, $"{item.Value["name"]}   {(int?)Session.Bag[item.Key] ?? 0}", 26, Paper); row++; }
-            Text(65, 645, 270, 65, "노란 보관함에 옮기면\n다시 수집할 수 있습니다.", 21, Gold);
+                Box(50, 225, 360, 540, new Color(.035f, .043f, .05f, .94f));
+                HudText(new Rect(80, 249, 210, 48), "가방", 26, TextAnchor.MiddleLeft, white);
+                HudText(new Rect(286, 249, 94, 48), $"{Session.BagCount} / 8", 22, TextAnchor.MiddleRight, white);
+                Box(80, 316, 300, 1, new Color(1, 1, 1, .12f));
+                int row = 0;
+                foreach (var item in data.Items)
+                {
+                    int count = (int?)Session.Bag[item.Key] ?? 0; if (count == 0) continue;
+                    HudText(new Rect(80, 336 + row * 49, 235, 40), (string)item.Value["name"], 23, TextAnchor.MiddleLeft, white);
+                    HudText(new Rect(320, 336 + row++ * 49, 60, 40), count.ToString(), 23, TextAnchor.MiddleRight, white);
+                }
+                if (row == 0) HudText(new Rect(80, 336, 300, 50), "비어 있습니다", 21, TextAnchor.MiddleLeft, new Color(1,1,1,.45f));
+                HudText(new Rect(80, 702, 300, 36), "Tab / Esc  닫기", 18, TextAnchor.MiddleLeft, new Color(1,1,1,.45f));
+                return;
             }
-            else { Box(35, 910, 330, 110, Ink); Text(65, 935, 280, 65, $"가방 {Session.BagCount} / 8 · Tab", 30, Gold, true); }
-            int index = NearSupply();
-            var aimedBin = AimedBin();
-            if (aimedBin != null)
-            { Box(550, 800, 890, 90, Ink); Text(590, 820, 830, 60, "E / 좌클릭 · 위 수납함 " + (aimedBin.IsOpen ? "닫기" : "열기"), 34, Gold, true); }
+            Box(958, 538, 4, 4, new Color(1, 1, 1, .75f));
+            HudText(new Rect(1630, 980, 236, 50), $"가방  {Session.BagCount} / 8", 22, TextAnchor.MiddleRight, white);
+            string prompt = "";
+            int index = NearSupply(); var bin = AimedBin();
             if (index >= 0)
-            {
-                string id = data.Supplies[index].ItemId;
-                Box(550, 910, 890, 110, Ink); Text(590, 935, 830, 60, $"{(Session.BagCount >= SurvivalSession.CarryLimit ? "가방이 가득 참 · 먼저 반입하세요" : "E / 좌클릭 · " + data.Items[id]["name"] + " 1개 줍기")}", 34, Gold, true);
-            }
-            if (AimedDepot())
-            { Box(550, 910, 890, 110, Ink); Text(590, 935, 830, 60, "E · 탈출용 보관함에 물자 반입", 34, Gold, true); }
-            if (Vector3.Distance(world.Avatar.transform.position, SurvivalSession.ExitPosition) < 1.8f)
-            { Box(550, 800, 890, 90, Ink); Text(590, 820, 830, 60, "F · 낙하산을 메고 탈출", 34, Gold, true); }
-            Box(390, 170, 1450, 65, new Color(.045f, .1f, .12f, .8f));
-            Text(415, 180, 1400, 55, notice.Length > 0 ? notice : "손전등과 생수, 식량을 챙기세요. 물자는 실제 가방에 담깁니다.", 25, Paper, true);
-            if (inventoryOpen && Button(1550, 920, 290, "가방 닫기")) inventoryOpen = false;
+                prompt = Session.BagCount >= SurvivalSession.CarryLimit ? "가방이 가득 찼습니다" : "E  " + data.Items[data.Supplies[index].ItemId]["name"];
+            else if (bin != null) prompt = bin.IsOpen ? "E  닫기" : "E  열기";
+            else if (AimedDepot()) prompt = Session.BagCount == 0 ? "보관함" : "E  물자 옮기기";
+            else if (Vector3.Distance(world.Avatar.transform.position, SurvivalSession.ExitPosition) < 1.8f) prompt = "F  탈출";
+            if (prompt.Length > 0) HudText(new Rect(660, 575, 600, 44), prompt, 22, TextAnchor.MiddleCenter, white);
         }
         void DrawCamp()
         {
@@ -456,6 +466,7 @@ namespace SilentAtoll
             if (Session.BagCount != 8 || !world.Supplies[ninthIndex].activeSelf || error.Length != 0)
             { error = "Full backpack consumed a supply or blocked play"; Application.Quit(11); yield break; }
             yield return Capture(directory, "03-full-backpack");
+            inventoryOpen = true; yield return Capture(directory, "03b-inventory"); inventoryOpen = false;
             yield return WalkTo(new Vector3(0, .6f, -10.1f));
             world.AimAt(world.Depot.GetComponent<Collider>().bounds.center); yield return null;
             if (!AimedDepot()) { error = "Could not aim at actual depot"; Application.Quit(12); yield break; }

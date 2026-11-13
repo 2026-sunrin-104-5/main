@@ -35,5 +35,6 @@
     "physical_depot": true,
     "all_six_item_types_collected": true,
     "legacy_save_migration": "passed"
-  }
+  },
+  "collection_hud": "visually verified: no title, control guide, notification bars or interaction panels"
 }
