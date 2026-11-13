@@ -9,6 +9,14 @@ namespace SilentAtoll
     {
         public Material WaterMaterial { get; private set; }
         Mesh grid;
+        bool airborne;
+
+        public void SetAirborneView(bool value)
+        {
+            if (airborne == value) return;
+            airborne = value;
+            WaterMaterial.SetFloat("_OpenSea", value ? 1 : 0);
+        }
 
         public void Initialize(Camera camera)
         {
@@ -43,7 +51,7 @@ namespace SilentAtoll
             grid.vertices = vertices;
             grid.triangles = triangles;
             grid.RecalculateNormals();
-            grid.bounds = new Bounds(Vector3.zero, new Vector3(horizon * 2, 2, horizon * 2));
+            grid.bounds = new Bounds(Vector3.zero, new Vector3(horizon * 2, 12, horizon * 2));
             gameObject.AddComponent<MeshFilter>().sharedMesh = grid;
             var renderer = gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = WaterMaterial;

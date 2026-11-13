@@ -20,6 +20,7 @@ namespace SilentAtoll
         MeshCollider islandGround;
         Bounds islandBounds;
         Transform ocean;
+        OceanSurface oceanSurface;
         public GameObject Aircraft, Island, Avatar, Parachutist, Canopy;
         public Camera View;
         public bool InspectTail;
@@ -56,7 +57,7 @@ namespace SilentAtoll
             View = cameraObject.AddComponent<Camera>(); View.fieldOfView = 49; View.farClipPlane = 5000;
             View.backgroundColor = RenderSettings.fogColor; View.clearFlags = CameraClearFlags.Skybox; cameraObject.AddComponent<AudioListener>(); cameraObject.AddComponent<CabinLighting>();
             ocean = new GameObject("Ocean").transform; ocean.SetParent(transform,false);
-            ocean.gameObject.AddComponent<OceanSurface>().Initialize(View);
+            oceanSurface=ocean.gameObject.AddComponent<OceanSurface>();oceanSurface.Initialize(View);
             Aircraft = Instantiate(aircraftPrefab, transform); Aircraft.name = "SilentAtoll Passenger / Authored FBX";
             foreach (var hinge in Aircraft.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith("OverheadHinge_")))
             {
@@ -185,6 +186,7 @@ namespace SilentAtoll
         {
             bool air = menu || phase == "intro" || phase == "collect";
             ocean.position = new Vector3(0, air ? -90 : 0, 0);
+            oceanSurface.SetAirborneView(air);
             Aircraft.SetActive(air); Island.SetActive(!air); Avatar.SetActive(!menu && phase == "collect");
             Parachutist.SetActive(!menu && phase == "parachute");
         }
@@ -259,6 +261,12 @@ namespace SilentAtoll
                     int side=InspectNose==9?-1:1;View.fieldOfView=48;
                     View.transform.position=new Vector3(side*8,5,-.6f);
                     View.transform.LookAt(new Vector3(side*6,.9f,-2));
+                }
+                if (InspectNose == 11)
+                {
+                    View.fieldOfView=70;View.nearClipPlane=.025f;
+                    View.transform.position=new Vector3(1.75f,2.14f,9.81f);
+                    View.transform.LookAt(new Vector3(8,-2,11.5f));
                 }
                 return;
             }

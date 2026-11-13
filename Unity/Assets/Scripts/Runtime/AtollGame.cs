@@ -499,6 +499,9 @@ namespace SilentAtoll
             yield return null; yield return Capture(directory,"01j-left-wing");
             world.InspectNose = 10;
             yield return null; yield return Capture(directory,"01k-right-wing");
+            world.InspectNose = 11;
+            yield return null; yield return Capture(directory,"01l-window-ocean");
+            yield return new WaitForSeconds(1);yield return Capture(directory,"01m-window-ocean-motion");
             world.InspectNose = 0; hideInterface = false;
             StartNew(12); Session.NextScene(); yield return null; yield return Capture(directory, "02-cabin");
             foreach (string key in new[] { "light:0", "water_a:1", "water_a:0", "food_a:0", "food_a:1" })

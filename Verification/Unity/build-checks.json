@@ -72,6 +72,19 @@
     "native_frames": 40,
     "capture_seconds": 5.88326263,
     "water_region_mean_rgb_change": 16.03,
-    "native_playthrough_average_fps": 91.6
+    "native_playthrough_average_fps": 91.6,
+    "aircraft_view": {
+      "large_animated_swell": true,
+      "broken_open_water_whitecaps": true,
+      "wind_and_cloud_tonal_variation": true,
+      "flight_advection_metres_per_second": [
+        2,
+        11
+      ],
+      "actual_cabin_window_captures": 2,
+      "window_water_region_mean_rgb_change": 13.44,
+      "air_to_camp_playthrough": "passed",
+      "native_playthrough_average_fps": 92.0
+    }
   }
 }
