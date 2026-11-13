@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "collection_seconds": 60.0,
+  "rear_bulkhead_collision": true,
+  "closed_door_collision": true,
+  "door_opening": true,
+  "door_save_restore": true,
+  "timeout_death": true,
+  "death_save_restore": true,
+  "late_escape_rejected": true,
+  "physical_door_crossing": true
+}

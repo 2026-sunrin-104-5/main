@@ -27,6 +27,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Escape_Green
+    second: {fileID: 2100000, guid: 42e47c25e2c014a54a7d72e153d8d952, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Fuselage_Pearl
     second: {fileID: 2100000, guid: ffa3991e687f243c9a64f3faad60c844, type: 2}
   - first:

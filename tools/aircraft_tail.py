@@ -10,7 +10,7 @@ def rebuild_tail(root):
         if obj.name.startswith(('Swept_Vertical_Stabilizer','Horizontal_Stabilizer','Tail_RudderSeam','TailRoot_Fairing','Tail_NavLight','Swept_Tail_Cone')):
             bpy.data.objects.remove(obj,do_unlink=True)
     teal=bpy.data.materials['Livery_DeepTeal'];paint=bpy.data.materials['Fuselage_Pearl'];alloy=bpy.data.materials['Polished_Alloy']
-    rudder=teal.copy();rudder.name='Rudder_PaintedPanel';rudder.diffuse_color=(.035,.18,.2,1)
+    rudder=bpy.data.materials.get('Rudder_PaintedPanel') or teal.copy();rudder.name='Rudder_PaintedPanel';rudder.diffuse_color=(.035,.18,.2,1)
     rudder.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=rudder.diffuse_color
     def mesh(name,verts,faces,mat):
         data=bpy.data.meshes.new(name);data.from_pydata(verts,[],faces);data.update()
@@ -36,7 +36,11 @@ def rebuild_tail(root):
             a=i*math.tau/circ;cone_vertices.append((r*math.cos(a),y,1.65+r*math.sin(a)))
     for row in range(len(cone_rings)-1):
         for i in range(circ):cone_faces.append((row*circ+i,row*circ+(i+1)%circ,(row+1)*circ+(i+1)%circ,(row+1)*circ+i))
-    mesh('Swept_Tail_Cone',cone_vertices,cone_faces,paint)
+    cone_faces.extend((tuple(range(circ-1,-1,-1)),tuple((len(cone_rings)-1)*circ+i for i in range(circ))))
+    cone=mesh('Swept_Tail_Cone',cone_vertices,cone_faces,paint)
+    bm=bmesh.new();bm.from_mesh(cone.data)
+    assert all(e.is_manifold for e in bm.edges) and bm.calc_volume(signed=True)>0
+    bm.free();cone['boundary_edges']=0
     rings=28;segments=128;verts=[];faces=[]
     for ring in range(rings+1):
         t=ring/rings;chord=5.9*(1-t)+1.95*t;leading=-12.35-3.95*t
@@ -75,6 +79,6 @@ def rebuild_tail(root):
     for o in meshes:
         group='Seats' if o.name.startswith(('Seat_','Detail_Seat')) else 'Lockers' if o.name.startswith(('Overhead','Locker_','Cutaway_Bin')) else 'Airframe and cabin'
         counts[group]=counts.get(group,0)+len(o.data.polygons)
-    report={'objects':len(meshes),'polygons':polys,'triangles':tris,'by_geometry':counts,'all_modifiers_applied':all(not o.modifiers for o in meshes),'tail':{'vertical_stabilizer':True,'left_and_right_horizontal_stabilizers':True,'closed_outward_normals':True}}
+    report={'objects':len(meshes),'polygons':polys,'triangles':tris,'by_geometry':counts,'all_modifiers_applied':all(not o.modifiers for o in meshes),'tail':{'vertical_stabilizer':True,'left_and_right_horizontal_stabilizers':True,'closed_outward_normals':True,'cone_boundary_edges':0}}
     (root/'SourceArt/Aircraft/GeometryReport.json').write_text(json.dumps(report,indent=2)+'\n')
     print('TAIL_AND_GEOMETRY_OK',json.dumps(report),flush=True)

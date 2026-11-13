@@ -41,7 +41,7 @@ namespace SilentAtoll
         {
             var preview = GameObject.Find("Aircraft editor preview"); if (preview != null) preview.SetActive(false);
             Application.targetFrameRate = 60; Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
-            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough") || Environment.GetCommandLineArgs().Contains("-qa-opening");
+            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough") || Environment.GetCommandLineArgs().Contains("-qa-opening") || Environment.GetCommandLineArgs().Contains("-qa-escape");
             Application.runInBackground = qaMode;
             font = Resources.Load<Font>("Fonts/NotoSansKR"); data = new Catalog();
             savePath = Path.Combine(Argument("-save-dir", Application.persistentDataPath), "unity-slot-v2.json");
@@ -49,6 +49,7 @@ namespace SilentAtoll
             landingCut = gameObject.AddComponent<LandingCut>();
             world.Build(data); RefreshContinue();
             if (Environment.GetCommandLineArgs().Contains("-qa-opening")) StartCoroutine(OpeningPlaythrough());
+            else if (Environment.GetCommandLineArgs().Contains("-qa-escape")) StartCoroutine(EscapePlaythrough());
             else if (Environment.GetCommandLineArgs().Contains("-qa-playthrough")) StartCoroutine(Playthrough());
         }
         static Texture2D Solid(Color color) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, color); t.Apply(); return t; }
@@ -64,11 +65,13 @@ namespace SilentAtoll
             Session = new SurvivalSession(data, seed == 0 ? unchecked((uint)DateTime.UtcNow.Ticks) : seed);
             menu = false; inventoryOpen = false; islandView = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
             world.PlacePlayer(Session.Position); Save(); RefreshSupplies();
+            world.Exit.SetOpen(false,true);
         }
         void Continue()
         {
             Session = SurvivalSession.Load(data, savePath); menu = false; inventoryOpen = false; outcome = ""; selected.RemoveAll();
             world.PlacePlayer(Session.Position); RefreshSupplies();
+            world.Exit.SetOpen(Session.ExitOpen,true);
             world.RestoreLook((float)Session.State["yaw"], (float)Session.State["pitch"]);
         }
         void Save() { Session.State["yaw"] = world.Yaw; Session.State["pitch"] = world.Pitch; Session.Save(savePath); canContinue = Session.Status == "playing"; }
@@ -82,6 +85,7 @@ namespace SilentAtoll
             if (Session == null) return;
             for (int i = 0; i < world.Supplies.Count; i++) world.Supplies[i].SetActive(!Session.HasPicked(data.Supplies[i].Key));
             foreach (var bin in world.Bins) bin.SetOpen((bool?)Session.State["bins"]?[bin.Key] ?? false);
+            world.Exit.SetOpen(Session.ExitOpen);
         }
         int NearSupply()
         {
@@ -102,6 +106,8 @@ namespace SilentAtoll
             return Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f,.5f,0)), out var hit, 2.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                 && hit.collider.transform.IsChildOf(world.Depot);
         }
+        bool AimedExit() => Session.AtExit && Physics.Raycast(world.View.ViewportPointToRay(new Vector3(.5f,.5f,0)),out var hit,2.2f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+            && hit.collider.GetComponentInParent<CabinExit>()!=null;
         void Interact()
         {
             Session.SetPosition(world.Avatar.transform.position);
@@ -115,6 +121,7 @@ namespace SilentAtoll
             }
             var bin = AimedBin();
             if (bin != null) { Session.ToggleBin(bin.Key); notice = "수납함을 " + (((bool)Session.State["bins"][bin.Key]) ? "열었습니다." : "닫았습니다."); return; }
+            if (AimedExit()) { Session.ToggleExit();return; }
             if (AimedDepot()) { Session.Deposit(); notice = "물자를 탈출용 보관함에 반입했습니다."; }
         }
         void Update()
@@ -145,7 +152,8 @@ namespace SilentAtoll
                 int target = inventoryOpen ? -1 : NearSupply();
                 for (int i = 0; i < world.Supplies.Count; i++) world.Supplies[i].GetComponent<Collectible>().Highlight(i == target);
                 if (!inventoryOpen && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space) || Input.GetMouseButtonDown(0))) Execute(Interact);
-                if (Input.GetKeyDown(KeyCode.F)) Execute(() => Session.Jump());
+                if (!inventoryOpen && Input.GetKeyDown(KeyCode.F) && Session.AtExit) Execute(Session.ToggleExit);
+                if (world.Exit.IsPassable && Session.OutsideExit) Execute(Session.Jump);
             }
             if (phase == "parachute") drift = Mathf.Clamp(drift + Input.GetAxisRaw("Horizontal") * Time.deltaTime * 3, -7, 7);
             if (phase == "intro" && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))) Execute(Session.NextScene);
@@ -183,7 +191,8 @@ namespace SilentAtoll
             {
                 bool previous = GUI.enabled;
                 GUI.enabled = previous && landingCut.Alpha(Session.Phase, (float)Session.State["remaining"]) < .01f;
-                if (Session.Phase == "collect") DrawCollection();
+                if (Session.Phase == "crash") DrawEscapeFailure();
+                else if (Session.Phase == "collect") DrawCollection();
                 else if (Session.Phase == "camp") DrawCamp();
                 else DrawCinematic();
                 GUI.enabled = previous;
@@ -254,7 +263,7 @@ namespace SilentAtoll
         {
             var white = new Color(.95f, .95f, .93f, .9f);
             int seconds = Mathf.CeilToInt((float)Session.State["remaining"]);
-            HudText(new Rect(1740, 44, 126, 50), $"00:{seconds:00}", 30, TextAnchor.MiddleRight,
+            HudText(new Rect(1740, 44, 126, 50), $"{seconds/60:00}:{seconds%60:00}", 30, TextAnchor.MiddleRight,
                 seconds <= 10 ? new Color(1, .64f, .43f, .95f) : white);
             if (inventoryOpen)
             {
@@ -281,8 +290,17 @@ namespace SilentAtoll
                 prompt = Session.BagCount >= SurvivalSession.CarryLimit ? "가방이 가득 찼습니다" : "E  " + data.Items[data.Supplies[index].ItemId]["name"];
             else if (bin != null) prompt = bin.IsOpen ? "E  닫기" : "E  열기";
             else if (AimedDepot()) prompt = Session.BagCount == 0 ? "보관함" : "E  물자 옮기기";
-            else if (Vector3.Distance(world.Avatar.transform.position, SurvivalSession.ExitPosition) < 1.8f) prompt = "F  탈출";
+            else if (Session.AtExit) prompt = Session.ExitOpen ? "열린 비상문 밖으로 이동" : "F  비상문 열기";
             if (prompt.Length > 0) HudText(new Rect(660, 575, 600, 44), prompt, 22, TextAnchor.MiddleCenter, white);
+        }
+        void DrawEscapeFailure()
+        {
+            var previous=GUI.matrix;GUI.matrix=Matrix4x4.identity;
+            Box(0,0,Screen.width,Screen.height,new Color(.012f,.018f,.022f));GUI.matrix=previous;
+            HudText(new Rect(300,350,1320,100),"탈출하지 못했습니다",54,TextAnchor.MiddleCenter,Paper);
+            HudText(new Rect(300,480,1320,70),"60초 안에 비행기 문으로 나가지 못해 추락했습니다.",28,TextAnchor.MiddleCenter,Paper);
+            if(Button(600,650,340,"다시 시작")) StartNew();
+            if(Button(980,650,340,"메인으로")) menu=true;
         }
         void DrawCamp()
         {
@@ -401,7 +419,15 @@ namespace SilentAtoll
             float deadline = Time.realtimeSinceStartup + 15;
             while (Vector3.Distance(new Vector3(world.Avatar.transform.position.x, 0, world.Avatar.transform.position.z), new Vector3(target.x, 0, target.z)) > .2f)
             {
-                if (Time.realtimeSinceStartup > deadline) { Debug.LogError("QA physical cabin traversal blocked at " + world.Avatar.transform.position); Application.Quit(2); yield break; }
+                if(Session.Phase!="collect")yield break;
+                if (Time.realtimeSinceStartup > deadline)
+                {
+                    var p=world.Avatar.transform.position;
+                    var contacts=Physics.OverlapCapsule(p+Vector3.up*.245f,p+Vector3.up*1.435f,.25f)
+                        .Where(c=>c!=world.Controller).Select(c=>c.name+" "+c.bounds);
+                    Debug.LogError("QA physical cabin traversal blocked at " + p+" contacts: "+string.Join("; ",contacts));
+                    Application.Quit(2); yield break;
+                }
                 Vector3 delta = target - world.Avatar.transform.position; delta.y = 0; world.Controller.Move((delta.normalized * 4.2f + Vector3.down * 2) * Time.deltaTime);
                 Session.SetPosition(world.Avatar.transform.position); yield return null;
             }
@@ -471,6 +497,45 @@ namespace SilentAtoll
                 ["narration_audio"]=narration,["separate_cabin_broadcast"]=broadcast,["silent_parenthesized_thought"]=thought,["calm_before_failure"]=calm,["engine_smoke"]=failed,["oxygen_masks"]=world.Opening.DeployedMasks,
                 ["mid_opening_save_restore"]=saved,["automatic_collection_handoff"]=handoff,["emergency_restored_in_collection"]=restored,["error"]=error};
             File.WriteAllText(Path.Combine(directory,"opening.json"),result.ToString());Application.Quit((bool)result["success"]?0:15);
+        }
+        IEnumerator EscapePlaythrough()
+        {
+            string directory=Argument("-qa-dir",Path.Combine(Application.persistentDataPath,"EscapeQA"));Directory.CreateDirectory(directory);
+            StartNew(12);Session.NextScene();yield return null;
+            world.PlacePlayer(new Vector3(0,.6f,-8.6f));world.AimAt(new Vector3(0,1.9f,-12));
+            yield return null;yield return Capture(directory,"01-rear-pressure-bulkhead");
+            world.PlacePlayer(new Vector3(0,.6f,-10.6f));world.AimAt(new Vector3(0,1.9f,-12));yield return null;
+            float end=Time.time+.8f;
+            while(Time.time<end){world.Walk(Vector2.up,Time.deltaTime);Session.SetPosition(world.Avatar.transform.position);yield return null;}
+            bool rearBlocked=world.Avatar.transform.position.z> -11.25f;
+            world.PlacePlayer(new Vector3(-.85f,.6f,-10.2f));Session.SetPosition(world.Avatar.transform.position);world.AimAt(new Vector3(-2,1.9f,-10.2f));
+            yield return null;yield return Capture(directory,"02-closed-exit");
+            world.PlacePlayer(new Vector3(-1.25f,.6f,-10.2f));Session.SetPosition(world.Avatar.transform.position);world.AimAt(world.Exit.AimPoint);yield return null;
+            end=Time.time+.8f;
+            while(Time.time<end){world.Walk(Vector2.up,Time.deltaTime);Session.SetPosition(world.Avatar.transform.position);yield return null;}
+            bool closedBlocked=Session.Phase=="collect" && world.Avatar.transform.position.x> -2.2f;
+            Execute(Session.ToggleExit);yield return new WaitForSeconds(.8f);
+            yield return Capture(directory,"03-open-exit");
+            bool passable=world.Exit.IsPassable;
+            Save();string before=Session.State.ToString();Session=SurvivalSession.Load(data,savePath);RefreshSupplies();
+            bool doorRestore=Session.State.ToString()==before && Session.ExitOpen;
+            Session.Tick((float)Session.State["remaining"]-.15f);
+            end=Time.time+2;
+            while(Session.Phase=="collect" && Time.time<end)yield return null;
+            yield return null;yield return Capture(directory,"04-timeout-death");
+            bool fatal=Session.Phase=="crash" && Session.Status=="game_over" && Session.AliveCount==0;
+            Save();before=Session.State.ToString();Session=SurvivalSession.Load(data,savePath);
+            Session.Tick(100);Session.NextScene();bool persistent=Session.State.ToString()==before;
+            bool lateRejected=false;try{Session.Jump();}catch(InvalidOperationException){lateRejected=true;}
+            StartNew(13);Session.NextScene();yield return null;
+            world.PlacePlayer(new Vector3(-1.45f,.6f,-10.2f));Session.SetPosition(world.Avatar.transform.position);world.AimAt(world.Exit.AimPoint);
+            Execute(Session.ToggleExit);yield return new WaitForSeconds(.9f);
+            yield return WalkTo(SurvivalSession.EscapedPosition+Vector3.left*.25f);yield return null;
+            bool crossed=Session.Phase=="parachute";
+            var result=new JObject{["success"]=rearBlocked && closedBlocked && passable && doorRestore && fatal && persistent && lateRejected && crossed,
+                ["collection_seconds"]=SurvivalSession.CollectionSeconds,["rear_bulkhead_collision"]=rearBlocked,["closed_door_collision"]=closedBlocked,
+                ["door_opening"]=passable,["door_save_restore"]=doorRestore,["timeout_death"]=fatal,["death_save_restore"]=persistent,["late_escape_rejected"]=lateRejected,["physical_door_crossing"]=crossed};
+            File.WriteAllText(Path.Combine(directory,"escape-rules.json"),result.ToString());Application.Quit((bool)result["success"]?0:18);
         }
         IEnumerator Playthrough()
         {
@@ -549,7 +614,13 @@ namespace SilentAtoll
             yield return Capture(directory, "03a-deposited");
             foreach (string key in new[] { "medkit:0", "radio:0", "scrap:2" }) yield return CollectUnit(key, directory);
             yield return WalkTo(new Vector3(0, .6f, -10.1f));
-            yield return WalkTo(new Vector3(-.4f, .6f, -10.1f)); Execute(() => Session.Jump());
+            yield return WalkTo(new Vector3(-1.45f,.6f,-10.2f));
+            world.AimAt(world.Exit.AimPoint);yield return null;
+            if(!AimedExit()){error="Could not aim at the real emergency door";Application.Quit(16);yield break;}
+            Execute(Interact);yield return new WaitForSeconds(.8f);
+            yield return Capture(directory,"03c-exit-open");
+            yield return WalkTo(SurvivalSession.EscapedPosition+Vector3.left*.25f);yield return null;
+            if(Session.Phase!="parachute"){error="Walking through the open door did not escape";Application.Quit(17);yield break;}
             yield return null; yield return Capture(directory, "04-parachute");
             while (Session.Phase == "parachute" && (float)Session.State["remaining"] > .9f) yield return null;
             string transitionFrames = Path.Combine(directory, "landing-frames"); Directory.CreateDirectory(transitionFrames);

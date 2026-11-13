@@ -32,6 +32,7 @@ namespace SilentAtoll
         public void Observe(string phase, float delta)
         {
             if (phase == "landing" && seenPhase == "parachute") impact.PlayOneShot(impactClip);
+            if (phase == "crash" && seenPhase == "collect") impact.PlayOneShot(impactClip);
             if (phase == "camp" && seenPhase == "landing") RevealRemaining = RevealSeconds;
             else RevealRemaining = Mathf.Max(0, RevealRemaining - delta);
             if (phase != "camp") RevealRemaining = 0;

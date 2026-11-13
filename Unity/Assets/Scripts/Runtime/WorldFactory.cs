@@ -13,6 +13,7 @@ namespace SilentAtoll
         public GameObject islandPrefab;
         public GameObject supplyPrefab;
         public Transform Depot;
+        public CabinExit Exit { get; private set; }
         public OpeningSequence Opening { get; private set; }
         public Vector3 CampPosition { get; private set; }
         public bool InspectIsland, MapView;
@@ -59,6 +60,8 @@ namespace SilentAtoll
             ocean = new GameObject("Ocean").transform; ocean.SetParent(transform,false);
             oceanSurface=ocean.gameObject.AddComponent<OceanSurface>();oceanSurface.Initialize(View);
             Aircraft = Instantiate(aircraftPrefab, transform); Aircraft.name = "SilentAtoll Passenger / Authored FBX";
+            var exitHinge=Aircraft.GetComponentsInChildren<Transform>().Single(t=>t.name=="EscapeDoor_Hinge");
+            Exit=exitHinge.gameObject.AddComponent<CabinExit>();Exit.Initialize();
             foreach (var hinge in Aircraft.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith("OverheadHinge_")))
             {
                 var bin = hinge.gameObject.AddComponent<OverheadBin>();
@@ -73,7 +76,7 @@ namespace SilentAtoll
                 {
                     var collider = r.gameObject.AddComponent<MeshCollider>(); collider.sharedMesh = r.GetComponent<MeshFilter>().sharedMesh;
                 }
-                if (name.Contains("Seat_") && (name.EndsWith("_Base") || name.EndsWith("_Back")) || name.StartsWith("Walkable_CabinFloor") || name.Contains("Wall_Lower") || name.Contains("Bulkhead"))
+                if (name.Contains("Seat_") && (name.EndsWith("_Base") || name.EndsWith("_Back")) || name.StartsWith("Walkable_CabinFloor") || name.Contains("Wall_Lower") || name.Contains("Bulkhead") || name=="EscapeExit_Threshold")
                 {
                     var col = r.gameObject.AddComponent<BoxCollider>(); col.center = r.GetComponent<MeshFilter>().sharedMesh.bounds.center; col.size = r.GetComponent<MeshFilter>().sharedMesh.bounds.size;
                 }
@@ -118,7 +121,7 @@ namespace SilentAtoll
             }
             Opening = gameObject.AddComponent<OpeningSequence>(); Opening.Initialize(this);
             var staticMeshes = Aircraft.GetComponentsInChildren<MeshFilter>()
-                .Where(m => m.GetComponentInParent<OverheadBin>() == null && m.GetComponentInParent<Collectible>() == null && m.GetComponentInParent<OxygenMaskRig>() == null)
+                .Where(m => m.GetComponentInParent<OverheadBin>() == null && m.GetComponentInParent<Collectible>() == null && m.GetComponentInParent<OxygenMaskRig>() == null && m.GetComponentInParent<CabinExit>() == null)
                 .Select(m => m.gameObject).ToArray();
             StaticBatchingUtility.Combine(staticMeshes, Aircraft);
         }
@@ -184,7 +187,7 @@ namespace SilentAtoll
         public bool LandingIsGrounded => GroundAt(CampPosition, out var hit) && hit.point.y > .5f && Vector3.Distance(hit.point, CampPosition) < .1f;
         public void Show(string phase, bool menu)
         {
-            bool air = menu || phase == "intro" || phase == "collect";
+            bool air = menu || phase == "intro" || phase == "collect" || phase=="crash";
             ocean.position = new Vector3(0, air ? -90 : 0, 0);
             oceanSurface.SetAirborneView(air);
             Aircraft.SetActive(air); Island.SetActive(!air); Avatar.SetActive(!menu && phase == "collect");

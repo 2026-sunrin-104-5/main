@@ -2,8 +2,8 @@
   "unity": "6000.3.19f1",
   "native_engine_checks": "passed",
   "macos_build": "passed",
-  "source_polygons": 1378408,
-  "imported_triangles": 2760696,
+  "source_polygons": 1379332,
+  "imported_triangles": 2763596,
   "resolution": [
     1920,
     1080
@@ -62,7 +62,9 @@
     "closed_outward_wing_shells": 2,
     "raised_wing_lines": 0,
     "wing_and_exit_native_views": "verified both wings and front/rear exits",
-    "contact_shading_depth": "hardware depth; no visible quantisation bands"
+    "contact_shading_depth": "hardware depth; no visible quantisation bands",
+    "tail_cone_boundary_edges": 0,
+    "visible_rear_pressure_bulkhead": true
   },
   "ocean": {
     "animated_swell": true,
@@ -95,6 +97,29 @@
       },
       "preview_shutdown_note": "An earlier preview hit a Unity/Mono display callback fault after QA completion; final playthrough and opening exited cleanly.",
       "horizon_reflection_filtering": true
+    }
+  },
+  "escape_rules": {
+    "success": true,
+    "collection_seconds": 60.0,
+    "rear_bulkhead_collision": true,
+    "closed_door_collision": true,
+    "door_opening": true,
+    "door_save_restore": true,
+    "timeout_death": true,
+    "death_save_restore": true,
+    "late_escape_rejected": true,
+    "physical_door_crossing": true,
+    "legacy_45_second_save_migration": "passed",
+    "frame_hitch_deadline": "passed",
+    "deadline_boundary": "passed",
+    "native_player_exit_code": 0,
+    "full_collection_to_camp": "passed through the physical door",
+    "opening_collection_handoff_seconds": 60,
+    "player_exit_codes": {
+      "escape_rules": 0,
+      "full_playthrough": 0,
+      "opening": 0
     }
   }
 }

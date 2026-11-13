@@ -213,6 +213,7 @@ public static class ProjectBuilder
         Assert(openingDialogue.Where(d=>d.Kind!=OpeningDialogueKind.Thought).All(d=>d.AudioLanguage=="en-US" && !d.SpokenText.Any(c=>c>='가' && c<='힣')), "English narration and cabin PA audio text");
         Assert(openingDialogue.All(d=>d.Text.Any(c=>c>='가' && c<='힣')), "Korean subtitles retained independently of spoken language");
         game.NextScene();
+        Assert((float)game.State["remaining"]==60,"collection starts with a full sixty seconds");
         game.ToggleBin("OverheadHinge_1_10");
         Assert((bool)game.State["bins"]["OverheadHinge_1_10"], "overhead locker opens");
         var crates = (JArray)data.Config["prologue_rules"]["crates"];
@@ -230,7 +231,11 @@ public static class ProjectBuilder
         game.SetPosition(SurvivalSession.LockerPosition); game.Deposit();
         Assert(game.BagCount == 0 && game.Stock("water") == 4, "backpack deposit");
         Reject(() => game.AdvanceDay(), "no camp actions in plane");
-        game.SetPosition(SurvivalSession.ExitPosition); game.Jump();
+        before=game.State.ToString();Reject(game.Jump,"no escape from the aisle");
+        Assert(before==game.State.ToString(),"rejected escape preserves supplies");
+        game.SetPosition(SurvivalSession.EscapedPosition);Reject(game.Jump,"closed door cannot be bypassed");
+        game.SetPosition(SurvivalSession.ExitPosition);game.ToggleExit();Reject(game.Jump,"opening the door is not an escape");
+        game.SetPosition(SurvivalSession.EscapedPosition);game.Jump();
         Assert(game.Phase == "parachute", "physical exit handoff");
         while (game.Phase == "parachute") game.Tick(.1f);
         Assert(game.Phase == "landing" && (float)game.State["remaining"] > 2, "emergency landing holds black before camp");
@@ -271,6 +276,19 @@ public static class ProjectBuilder
         foreach (var p in defeat.People) { p["health"] = 1; p["hunger"] = 100; p["thirst"] = 100; }
         defeat.AdvanceDay(); Assert(defeat.Status == "game_over", "fatal damage before rescue");
         Debug.Log("SELF_CHECK_OK: collection, capacity, deposit, atomic rollback, save restore, event rewards/loss, delayed queue, exploration, rescue, defeat");
+        var missed=new SurvivalSession(data,12);missed.NextScene();missed.SetPosition(SurvivalSession.ExitPosition);missed.ToggleExit();
+        missed.Tick(59.5f);Assert(missed.Phase=="collect" && missed.Status=="playing","an open door does not bypass the countdown");
+        missed.Tick(.5f);Assert(missed.Phase=="crash" && missed.Status=="game_over" && missed.AliveCount==0,"sixty seconds without crossing the door is fatal");
+        before=missed.State.ToString();Reject(missed.Jump,"late escape is rejected");missed.NextScene();missed.Tick(100);
+        Assert(missed.State.ToString()==before,"timeout cannot enter parachute or camp afterwards");
+        missed.Save(path);Assert(SurvivalSession.Load(data,path).State.ToString()==before,"fatal timeout persists exactly");
+        var hitch=new SurvivalSession(data,12);hitch.NextScene();hitch.Tick(60);
+        Assert(hitch.Phase=="crash","a long frame does not extend the escape deadline");
+        var lastMoment=new SurvivalSession(data,12);lastMoment.NextScene();lastMoment.Tick(59.99f);lastMoment.SetPosition(SurvivalSession.ExitPosition);lastMoment.ToggleExit();lastMoment.SetPosition(SurvivalSession.EscapedPosition);lastMoment.Jump();
+        Assert(lastMoment.Phase=="parachute","crossing an open door before the deadline succeeds");
+        var oldSave=new SurvivalSession(data,12);oldSave.NextScene();oldSave.State["remaining"]=20;oldSave.State.Remove("collection_limit");oldSave.State.Remove("exit_open");File.WriteAllText(path,oldSave.State.ToString());
+        var upgraded=SurvivalSession.Load(data,path);Assert((float)upgraded.State["remaining"]==35 && !upgraded.ExitOpen,"old forty-five-second saves retain elapsed collection time");
+        Debug.Log("ESCAPE_RULES_OK sixty-second deadline, no auto escape, closed door, door crossing, fatal timeout, late rejection, long frame, save restore and legacy migration");
     }
     static void Resolve(SurvivalSession game)
     {
@@ -287,11 +305,14 @@ public static class ProjectBuilder
         Prepare(); Verify();
         var geometry = JObject.Parse(File.ReadAllText(Path.GetFullPath("../SourceArt/Aircraft/GeometryReport.json")));
         Assert((int)geometry["polygons"] > 900000, "authored aircraft exceeds 900000 actual polygons");
-        long importedTriangles = AssetDatabase.LoadAllAssetsAtPath(Model).OfType<Mesh>().Sum(mesh => (long)mesh.triangles.Length / 3);
+        var aircraftMeshes=AssetDatabase.LoadAllAssetsAtPath(Model).OfType<Mesh>().ToArray();
+        long importedTriangles = aircraftMeshes.Sum(mesh => (long)mesh.triangles.Length / 3);
         Assert(importedTriangles >= (long)geometry["triangles"] * .99, "detailed mesh reaches the Unity importer");
         Assert((int)geometry["engine_mounts"]["count"]==2 && (bool)geometry["engine_mounts"]["closed_volume"] && (int)geometry["engine_mounts"]["boundary_edges"]==0, "engine mounts are closed solids");
         Assert((int)geometry["wings"]["count"]==2 && (bool)geometry["wings"]["closed_outward_normals"] && (int)geometry["wings"]["raised_control_seams"]==0, "both wing shells face outward without raised lines");
         Assert((float)geometry["windows"]["minimum_exit_clearance"]>=.1f, "cabin glazing clears every exit");
+        Assert((int)geometry["tail"]["cone_boundary_edges"]==0,"tail cone is closed at both ends");
+        Assert(aircraftMeshes.Any(m=>m.name=="Rear_PressureBulkhead") && aircraftMeshes.Any(m=>m.name=="EscapeDoor_Panel"),"visible rear bulkhead and real exit door imported");
         Assert(Resources.Load<Shader>("OceanWater")!=null, "ocean shader is bundled");
         Debug.Log("GEOMETRY_OK polygons=" + geometry["polygons"] + " imported_triangles=" + importedTriangles);
         var island = JObject.Parse(File.ReadAllText("Assets/Art/Island/ImportReport.json"));

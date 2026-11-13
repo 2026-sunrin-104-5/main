@@ -20,7 +20,7 @@ def repair_cabin_exterior():
     paint=mats['Fuselage_Pearl'];glass=mats['Smoked_Aviation_Glass']
     trim=mats['Cabin_WarmIvory'];rubber=mats['Armrest_Rubber']
     for obj in list(bpy.data.objects):
-        if obj.name.startswith(('CabinWindow_', 'Inner_Window_Reveal_', 'Window_Seal_', 'Window_ShadePull_')) or obj.name in ('Galley_Bulkhead','Walkable_CabinFloor') or (obj.name.startswith(('Cutaway_NearWall_', 'Cabin_FarWall_')) and any(tag in obj.name for tag in ('Skin','Glass_','WindowRim_','LiveryStripe'))):
+        if obj.name.startswith(('CabinWindow_', 'Inner_Window_Reveal_', 'Window_Seal_', 'Window_ShadePull_', 'EscapeDoor_', 'EscapeExit_')) or obj.name in ('Galley_Bulkhead','Walkable_CabinFloor','Rear_PressureBulkhead','Emergency_Door','Emergency_Handle','Door_PanelSeam_-1_-10.2') or obj.name.startswith('Exit_Handle') or (obj.name.startswith(('Cutaway_NearWall_', 'Cabin_FarWall_')) and any(tag in obj.name for tag in ('Skin','Glass_','WindowRim_','LiveryStripe'))):
             bpy.data.objects.remove(obj,do_unlink=True)
 
     def mesh(name,verts,faces,mat):
@@ -31,19 +31,19 @@ def repair_cabin_exterior():
         return obj
 
     count=96
-    def point(side,y,u,v,r):
-        a=WINDOW_ANGLE+v/2.1
+    def point(side,y,u,v,r,center=WINDOW_CENTER_HEIGHT):
+        a=math.asin((center-1.65)/2.1)+v/2.1
         return (side*r*math.cos(a),y+u,1.65+r*math.sin(a))
     def outline(w,h):
         return [(math.copysign(abs(math.cos(a))**.5,math.cos(a))*w,
                  math.copysign(abs(math.sin(a))**.5,math.sin(a))*h)
                 for a in (math.tau*i/count for i in range(count))]
-    def ring(side,y,name,w0,h0,w1,h1,r0,r1,mat):
-        verts=[point(side,y,u,v,r) for w,h,r in ((w0,h0,r0),(w1,h1,r1)) for u,v in outline(w,h)]
+    def ring(side,y,name,w0,h0,w1,h1,r0,r1,mat,center=WINDOW_CENTER_HEIGHT):
+        verts=[point(side,y,u,v,r,center) for w,h,r in ((w0,h0,r0),(w1,h1,r1)) for u,v in outline(w,h)]
         return mesh(name,verts,[(i,(i+1)%count,count+(i+1)%count,count+i) for i in range(count)],mat)
-    def cap(side,y,name,w,h,r,mat):
-        verts=[point(side,y,0,0,r)]
-        for j in range(1,9):verts.extend(point(side,y,u*j/8,v*j/8,r) for u,v in outline(w,h))
+    def cap(side,y,name,w,h,r,mat,center=WINDOW_CENTER_HEIGHT):
+        verts=[point(side,y,0,0,r,center)]
+        for j in range(1,9):verts.extend(point(side,y,u*j/8,v*j/8,r,center) for u,v in outline(w,h))
         faces=[(0,1+i,1+(i+1)%count) for i in range(count)]
         for j in range(7):
             a=1+j*count;b=a+count
@@ -81,6 +81,18 @@ def repair_cabin_exterior():
             ring(side,y,tag+'_OuterRim',.202,.277,.216,.291,2.104,2.101,paint)
             ring(side,y,tag+'_Reveal',.192,.267,.200,.275,2.099,2.015,trim)
             ring(side,y,tag+'_InnerRim',.200,.275,.235,.310,2.015,2.009,trim)
+        if side==-1:
+            # Real walk-through aperture for the rear port emergency exit.
+            y=-10.2
+            # Planar end caps avoid thin, disconnected boolean fragments inside
+            # the doorway that a curved, non-planar ngon cutter can leave behind.
+            verts=[(x,y+u,1.65+2.1*math.sin(v/2.1)) for x in (-2.35,-1.65) for u,v in outline(.405,1.08)]
+            faces=[tuple(range(count-1,-1,-1)),tuple(count+i for i in range(count))]
+            faces.extend((i,(i+1)%count,count+(i+1)%count,count+i) for i in range(count))
+            cutters.append(mesh('Exit door cutter',verts,faces,paint))
+            ring(side,y,'EscapeExit_Reveal',.405,1.08,.405,1.08,2.107,2.023,trim,1.65)
+            ring(side,y,'EscapeExit_Gasket',.405,1.08,.425,1.10,2.107,2.106,rubber,1.65)
+            ring(side,y,'EscapeExit_InnerRim',.405,1.08,.448,1.12,2.023,2.020,trim,1.65)
         bpy.ops.object.select_all(action='DESELECT')
         for o in cutters:o.select_set(True)
         bpy.context.view_layer.objects.active=cutters[0];bpy.ops.object.join();cutter=bpy.context.object
@@ -112,6 +124,42 @@ def repair_cabin_exterior():
         for f in obj.data.polygons:f.use_smooth=False
     clipped_panel('Galley_Bulkhead',9.94,10.06,.55,2.75,1.95,trim)
     clipped_panel('Walkable_CabinFloor',-12,12,.28,.56,1.75,mats['Aisle_Carpet'])
+    # A visible, collidable pressure bulkhead closes the cabin before the tail.
+    n=256;r=2.047
+    verts=[(r*math.cos(i*math.tau/n),y,1.65+r*math.sin(i*math.tau/n)) for y in (-11.48,-11.38) for i in range(n)]
+    faces=[tuple(range(n-1,-1,-1)),tuple(n+i for i in range(n))]
+    faces.extend((i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n))
+    bulkhead=mesh('Rear_PressureBulkhead',verts,faces,trim)
+    for f in bulkhead.data.polygons:f.use_smooth=False
+
+    pivot=Vector((-2.10,-9.77,1.65))
+    hinge=bpy.data.objects.new('EscapeDoor_Hinge',None);bpy.context.collection.objects.link(hinge);hinge.location=pivot
+    panel=cap(-1,-10.2,'EscapeDoor_Panel',.425,1.10,2.104,paint,1.65)
+    # Set the open surface's normals before thickening so it is visible inside too.
+    for f in panel.data.polygons:
+        if f.normal.x>0:f.flip()
+    bpy.context.view_layer.objects.active=panel
+    modifier=panel.modifiers.new('Door pressure shell','SOLIDIFY');modifier.thickness=.045;modifier.offset=-1
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    for vertex in panel.data.vertices:vertex.co-=pivot
+    panel.parent=hinge
+    def box(name,position,size,material,parent=None):
+        bpy.ops.mesh.primitive_cube_add(size=1,location=position);o=bpy.context.object;o.name=name;o.dimensions=size
+        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(material)
+        mod=o.modifiers.new('Soft manufactured edges','BEVEL');mod.width=.012;mod.segments=3;bpy.ops.object.modifier_apply(modifier=mod.name)
+        if parent:
+            o.parent=parent;o.location=Vector(position)-pivot
+        return o
+    box('EscapeDoor_Handle',(-2.024,-10.20,1.55),(.055,.24,.06),mats['Safety_Ochre'],hinge)
+    box('EscapeDoor_InnerPanel',(-1.99,-10.20,1.37),(.035,.32,.20),trim,hinge)
+    box('EscapeExit_Threshold',(-1.92,-10.20,.602),(.36,.74,.08),mats['Polished_Alloy'])
+    # Keep the illuminated sign below the overhead bins, on the moving door leaf.
+    signmat=mats.get('Escape_Green') or bpy.data.materials.new('Escape_Green');signmat.diffuse_color=(.02,.35,.15,1);signmat.use_nodes=True
+    shader=signmat.node_tree.nodes.get('Principled BSDF');shader.inputs['Base Color'].default_value=signmat.diffuse_color;shader.inputs['Emission Color'].default_value=(.02,.25,.08,1);shader.inputs['Emission Strength'].default_value=.7
+    box('EscapeDoor_Sign',(-1.85,-10.2,2.40),(.025,.55,.22),signmat,hinge)
+    curve=bpy.data.curves.new('Exit lettering','FONT');curve.body='EXIT';curve.align_x='CENTER';curve.align_y='CENTER';curve.size=.145;curve.extrude=.001
+    text=bpy.data.objects.new('EscapeDoor_EXIT',curve);bpy.context.collection.objects.link(text);text.parent=hinge;text.location=Vector((-1.832,-10.2,2.40))-pivot;text.rotation_euler=(math.pi/2,0,math.pi/2);curve.materials.append(trim)
+    bpy.ops.object.select_all(action='DESELECT');text.select_set(True);bpy.context.view_layer.objects.active=text;bpy.ops.object.convert(target='MESH')
     windows=[o for o in bpy.data.objects if o.name.startswith('CabinWindow_') and o.name.endswith('_Glass')]
     for o in windows:
         center=o.data.vertices[0].co.y

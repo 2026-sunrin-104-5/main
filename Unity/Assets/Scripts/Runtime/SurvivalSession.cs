@@ -41,8 +41,12 @@ namespace SilentAtoll
         public int BagCount => Bag.Properties().Sum(p => (int)p.Value);
         public int AliveCount => People.Count(p => (string)p["status"] == "alive");
         public const int CarryLimit = 8;
-        public const float CollectionSeconds = 45;
+        public const float CollectionSeconds = 60;
         public static readonly Vector3 ExitPosition = new Vector3(-1.8f, .6f, -10.2f);
+        public static readonly Vector3 EscapedPosition = new Vector3(-2.4f, .65f, -10.2f);
+        public bool ExitOpen => (bool?)State["exit_open"] ?? false;
+        public bool AtExit => Mathf.Abs(Position.z - ExitPosition.z) < .65f && Position.x < -1.05f && Position.x > -2.4f && Position.y > .2f && Position.y < 1.2f;
+        public bool OutsideExit => Position.x <= -2.34f && Position.x >= -2.8f && Mathf.Abs(Position.z - ExitPosition.z) < .23f && Position.y > .2f && Position.y < 1.2f;
         public static readonly Vector3 LockerPosition = new Vector3(1.25f, .6f, -10.1f);
 
         public SurvivalSession(Catalog data, uint seed = 42)
@@ -53,6 +57,7 @@ namespace SilentAtoll
                 ["remaining"] = OpeningSequence.Duration, ["rng"] = seed == 0 ? 42u : seed,
                 ["inventory"] = new JObject(), ["bag"] = new JObject(), ["taken"] = new JObject(),
                 ["picked_units"] = new JArray(),
+                ["collection_limit"] = CollectionSeconds, ["exit_open"] = false,
                 ["people"] = new JArray(data.Characters.Values.Select(row => { var p = (JObject)row["initial_state"].DeepClone(); p["id"] = row["id"].DeepClone(); return p; })),
                 ["flags"] = new JObject(), ["queue"] = new JArray(), ["history"] = new JArray(),
                 ["usage"] = new JObject(), ["last_daily"] = 0, ["bins"] = new JObject(),
@@ -95,15 +100,17 @@ namespace SilentAtoll
         public void Tick(float delta)
         {
             if (Phase == "camp" || Status != "playing") return;
-            State["remaining"] = Mathf.Max(0, (float)State["remaining"] - Mathf.Min(delta, .1f));
+            Require(!float.IsNaN(delta) && !float.IsInfinity(delta) && delta >= 0, "진행 시간이 잘못되었습니다.");
+            State["remaining"] = Mathf.Max(0, (float)State["remaining"] - delta);
             if ((float)State["remaining"] > 0) return;
             if (Phase == "intro") NextScene();
-            else if (Phase == "collect") Jump(false);
+            else if (Phase == "collect") FailEscape();
             else if (Phase == "parachute") { State["phase"] = "landing"; State["remaining"] = LandingCut.BlackHoldSeconds; }
             else NextScene();
         }
         public void NextScene()
         {
+            if (Status != "playing") return;
             if (Phase == "intro") { State["phase"] = "collect"; State["remaining"] = CollectionSeconds; }
             else if (Phase == "landing" && (float)State["remaining"] <= 0) { State["phase"] = "camp"; Record("landed"); }
         }
@@ -166,11 +173,30 @@ namespace SilentAtoll
                 State["bins"][key] = !((bool?)State["bins"][key] ?? false);
             });
         }
-        public void Jump(bool checkDistance = true)
+        public void ToggleExit()
         {
             Atomic(() => {
-                Require(Phase == "collect", "지금은 탈출할 수 없습니다.");
-                Require(!checkDistance || Vector3.Distance(Position, ExitPosition) < 1.8f, "기내 뒤쪽 비상구로 이동하세요.");
+                Require(Phase == "collect" && Status == "playing" && (float)State["remaining"] > 0, "지금은 비상문을 열 수 없습니다.");
+                Require(AtExit, "기내 뒤쪽 왼편 비상문 가까이로 이동하세요.");
+                State["exit_open"] = !ExitOpen;
+            });
+        }
+        void FailEscape()
+        {
+            State["phase"] = "crash"; State["status"] = "game_over"; State["ending_reason"] = "escape_timeout";
+            State["active"] = null; State["trip"] = null;
+            foreach (var person in People)
+            {
+                person["health"] = 0; person["status"] = "dead";
+                person["death"] = new JObject { ["day"] = Day, ["cause"] = "aircraft_crash", ["event_id"] = null };
+            }
+            Record("escape_timeout");
+        }
+        public void Jump()
+        {
+            Atomic(() => {
+                Require(Phase == "collect" && Status == "playing" && (float)State["remaining"] > 0, "지금은 탈출할 수 없습니다.");
+                Require(ExitOpen && OutsideExit, "열린 비상문을 통해 기체 밖으로 나가세요.");
                 foreach (var p in Bag.Properties().ToList()) ChangeItem(p.Name, (int)p.Value);
                 Bag.RemoveAll(); State["phase"] = "parachute"; State["remaining"] = 10f;
             });
@@ -356,7 +382,9 @@ namespace SilentAtoll
         public void Validate()
         {
             Require((int?)State["version"] == 2 && Day >= 1 && Day < 1000000, "지원하지 않는 저장 형식입니다.");
-            Require(new[] { "intro", "collect", "parachute", "landing", "camp" }.Contains(Phase), "알 수 없는 진행 단계입니다.");
+            Require(new[] { "intro", "collect", "parachute", "landing", "camp", "crash" }.Contains(Phase), "알 수 없는 진행 단계입니다.");
+            Require(Phase != "crash" || (Status == "game_over" && (float)State["remaining"] == 0), "추락 종료 상태가 잘못되었습니다.");
+            Require(State["exit_open"]?.Type == JTokenType.Boolean, "비상문 상태가 잘못되었습니다.");
             Require(new[] { "playing", "rescued", "game_over" }.Contains(Status), "잘못된 생존 상태입니다.");
             Require((Status == "game_over") == (AliveCount == 0), "생존자와 게임 종료 상태가 일치하지 않습니다.");
             Require(People.Count == Data.Characters.Count && People.Select(p => (string)p["id"]).Distinct().Count() == People.Count, "생존자 기록이 잘못되었습니다.");
@@ -384,6 +412,21 @@ namespace SilentAtoll
         public static SurvivalSession Load(Catalog data, string path)
         {
             var session = new SurvivalSession(data) { State = JObject.Parse(File.ReadAllText(path)) };
+            if (session.State["collection_limit"] == null)
+            {
+                if (session.Phase == "collect" && session.Status == "playing")
+                    session.State["remaining"] = Mathf.Clamp((float)session.State["remaining"] + (CollectionSeconds - 45), 0, CollectionSeconds);
+                session.State["collection_limit"] = CollectionSeconds;
+            }
+            if (session.State["exit_open"] == null)
+            {
+                session.State["exit_open"] = false;
+                if (session.Phase == "collect")
+                {
+                    var position = session.Position;
+                    session.SetPosition(new Vector3(Mathf.Clamp(position.x,-1.6f,1.6f),Mathf.Clamp(position.y,.56f,.85f),Mathf.Clamp(position.z,-11.05f,9.6f)));
+                }
+            }
             if (session.State["bins"] == null) session.State["bins"] = new JObject();
             if (session.State["yaw"] == null) session.State["yaw"] = 180;
             if (session.State["pitch"] == null) session.State["pitch"] = 0;
