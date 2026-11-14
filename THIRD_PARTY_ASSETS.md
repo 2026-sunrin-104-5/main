@@ -13,7 +13,7 @@ Clothing, hair, and skin sources are taken from the official system graphical as
 https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
 https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
 
-Only the graphical assets are used. No MakeHuman application code is included. Source files and the upstream license are retained in `SourceArt/Characters/MakeHuman/`. Fitting, posing, editing, and export are performed in Blender by `tools/build_survivor.py`. The survivor model is derived from these assets; it is not claimed as wholly original anatomy.
+Only the graphical assets are used. No MakeHuman application code is included. Source files and the upstream license are retained in `SourceArt/Characters/MakeHuman/`. Fitting, posing, editing, and export are performed in Blender by `tools/build_survivor.py`. The freefall and suspended flight poses in `DescentSurvivor.blend` / `DescentSurvivor.fbx` are derived from the same survivor via automatic skeleton binding and baked shape keys in `tools/build_descent_survivor.py`. The survivor model is derived from these assets; it is not claimed as wholly original anatomy.
 
 The upstream license distinguishes AGPL application code from CC0 graphical assets:
 https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md

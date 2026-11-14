@@ -1,0 +1,15 @@
+{
+  "success": true,
+  "freefall_before_canopy": true,
+  "manual_deployment": true,
+  "canopy_inflation": true,
+  "midair_save_resume": true,
+  "steering_changes_position": true,
+  "steering_distance_metres": 17.3783932,
+  "cabin_rotation_range_degrees": 1.56769252,
+  "stable_collection_collision_frame": true,
+  "blackout_then_camp": true,
+  "error": "",
+  "average_fps": 65.8,
+  "native_player_exit_code": 0
+}

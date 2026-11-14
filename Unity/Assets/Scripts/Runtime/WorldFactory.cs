@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using Newtonsoft.Json.Linq;
 
 namespace SilentAtoll
 {
@@ -10,11 +11,14 @@ namespace SilentAtoll
     {
         public GameObject aircraftPrefab;
         public GameObject humanPrefab;
+        public GameObject flightHumanPrefab;
         public GameObject islandPrefab;
         public GameObject supplyPrefab;
         public Transform Depot;
         public CabinExit Exit { get; private set; }
         public OpeningSequence Opening { get; private set; }
+        public DescentPresentation Descent { get; private set; }
+        public float TurbulenceTime { get; private set; }
         public Vector3 CampPosition { get; private set; }
         public bool InspectIsland, MapView;
         public bool InspectOcean;
@@ -124,6 +128,8 @@ namespace SilentAtoll
                 .Where(m => m.GetComponentInParent<OverheadBin>() == null && m.GetComponentInParent<Collectible>() == null && m.GetComponentInParent<OxygenMaskRig>() == null && m.GetComponentInParent<CabinExit>() == null)
                 .Select(m => m.gameObject).ToArray();
             StaticBatchingUtility.Combine(staticMeshes, Aircraft);
+            Descent=gameObject.AddComponent<DescentPresentation>();Descent.Initialize(this,flightHumanPrefab,aircraftPrefab);
+            Parachutist=Descent.Player;Canopy=Descent.Canopy;
         }
         void BuildIsland()
         {
@@ -162,23 +168,6 @@ namespace SilentAtoll
                 if (GroundAt(person.transform.position, out var ground)) person.transform.position = ground.point + Vector3.up * .02f;
                 person.transform.rotation = Quaternion.Euler(0, 25, 0);
             }
-            Parachutist = Instantiate(humanPrefab, transform); Parachutist.name = "Parachuting survivor";
-            Canopy = new GameObject("Parachute canopy and suspension lines"); Canopy.transform.SetParent(Parachutist.transform, false);
-            var vertices = new List<Vector3>(); var triangles = new List<int>();
-            for (int ring = 0; ring <= 8; ring++) for (int part = 0; part <= 24; part++)
-            {
-                float a = part * Mathf.PI * 2 / 24, t = ring * Mathf.PI / 16;
-                vertices.Add(new Vector3(Mathf.Cos(a) * Mathf.Sin(t) * 2.8f, 3.2f + Mathf.Cos(t) * 1.3f, Mathf.Sin(a) * Mathf.Sin(t) * 2.8f));
-                if (ring < 8 && part < 24) { int k = ring * 25 + part; triangles.AddRange(new[] { k, k + 25, k + 1, k + 1, k + 25, k + 26 }); }
-            }
-            var mesh = new Mesh { name = "Original parachute canopy" }; mesh.SetVertices(vertices); mesh.SetTriangles(triangles, 0); mesh.RecalculateNormals();
-            Canopy.AddComponent<MeshFilter>().sharedMesh = mesh; Canopy.AddComponent<MeshRenderer>().sharedMaterial = Mat("Rescue orange", new Color(.94f, .56f, .15f));
-            for (int i = 0; i < 8; i++)
-            {
-                var rope = new GameObject("Suspension line").AddComponent<LineRenderer>(); rope.transform.SetParent(Canopy.transform, false); rope.useWorldSpace = false;
-                rope.sharedMaterial = new Material(Shader.Find("Sprites/Default")); rope.startColor = rope.endColor = Color.white; rope.startWidth = rope.endWidth = .025f;
-                rope.positionCount = 2; rope.SetPosition(0, new Vector3(0, 1.2f, 0)); rope.SetPosition(1, new Vector3(Mathf.Cos(i * Mathf.PI / 4) * 2.8f, 3.2f, Mathf.Sin(i * Mathf.PI / 4) * 2.8f));
-            }
         }
         public bool GroundAt(Vector3 point, out RaycastHit hit)
         {
@@ -191,7 +180,9 @@ namespace SilentAtoll
             ocean.position = new Vector3(0, air ? -90 : 0, 0);
             oceanSurface.SetAirborneView(air);
             Aircraft.SetActive(air); Island.SetActive(!air); Avatar.SetActive(!menu && phase == "collect");
-            Parachutist.SetActive(!menu && phase == "parachute");
+            Descent.SetActive(!menu && phase == "parachute");
+            Aircraft.transform.rotation=!menu && phase=="intro" && Opening.Elapsed<OpeningSequence.CabinAt
+                ?Quaternion.Euler(CabinTurbulence.Rotation(Opening.Elapsed)*1.3f):Quaternion.identity;
         }
         public void PlacePlayer(Vector3 position)
         {
@@ -206,7 +197,8 @@ namespace SilentAtoll
         public void RestoreLook(float yaw, float pitch) { Yaw = yaw; Pitch = Mathf.Clamp(pitch, -75, 75); }
         public void AimAt(Vector3 target)
         {
-            var rotation = Quaternion.LookRotation(target - (Avatar.transform.position + Vector3.up * 1.57f)).eulerAngles;
+            var origin=Avatar.transform.position+Vector3.up*1.57f+View.transform.rotation*CabinTurbulence.Offset(TurbulenceTime);
+            var rotation = (Quaternion.LookRotation(target-origin)*Quaternion.Inverse(Quaternion.Euler(CabinTurbulence.Rotation(TurbulenceTime)))).eulerAngles;
             Yaw = rotation.y; Pitch = rotation.x > 180 ? rotation.x - 360 : rotation.x;
         }
         public void Walk(Vector2 axes, float delta)
@@ -215,10 +207,11 @@ namespace SilentAtoll
             Vector3 direction = Vector3.ClampMagnitude(forward * axes.y + right * axes.x, 1);
             Controller.Move((direction * 4.2f + Vector3.down * 2) * delta);
         }
-        public void UpdateCamera(string phase, bool menu, float remaining, float drift)
+        public void UpdateCamera(string phase, bool menu, float remaining, JObject flight)
         {
             View.rect = menu && !InspectTail && InspectNose == 0 ? new Rect(.38f, 0, .62f, 1) : new Rect(0, 0, 1, 1);
             if (!menu && phase == "intro") { Opening.PositionCamera(View, remaining); return; }
+            if(!menu && phase=="parachute"){Descent.Render(flight,View);return;}
             if (InspectOcean)
             {
                 Vector3 shore=CampPosition;
@@ -283,17 +276,13 @@ namespace SilentAtoll
             {
                 View.nearClipPlane = .035f; View.fieldOfView = 75;
                 View.transform.position = Avatar.transform.position + Vector3.up * 1.57f;
-                View.transform.rotation = Quaternion.Euler(Pitch, Yaw, 0); return;
+                View.transform.rotation = Quaternion.Euler(Pitch, Yaw, 0);
+                TurbulenceTime=OpeningSequence.Duration+SurvivalSession.CollectionSeconds-remaining;
+                CabinTurbulence.Apply(View,TurbulenceTime);return;
             }
-            else if (phase == "parachute") { Parachutist.transform.position = CampPosition + new Vector3(drift, 4 + remaining * 1.35f, 0); target = Parachutist.transform.position + Vector3.down * 1.5f; position = target + new Vector3(13, 8, -19); }
             else { target = CampPosition + Vector3.up; position = target + new Vector3(12, 9, -16); }
             View.fieldOfView = 49; View.nearClipPlane = .1f;
             View.transform.position = position; View.transform.LookAt(target);
-            if (phase == "parachute" && remaining < 1.1f)
-            {
-                float strength = 1 - remaining / 1.1f;
-                View.transform.Rotate(Mathf.Sin(Time.time * 31) * strength * 1.6f, 0, Mathf.Sin(Time.time * 23) * strength * 2.2f);
-            }
         }
     }
 }

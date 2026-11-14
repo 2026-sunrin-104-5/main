@@ -165,13 +165,19 @@ namespace SilentAtoll
             if(t<FailureAt)
             { camera.fieldOfView=49;camera.transform.position=Vector3.Lerp(new Vector3(30,15,34),new Vector3(25,11,28),t/FailureAt);camera.transform.LookAt(new Vector3(0,1,-1)); }
             else if(t<CabinAt)
-            { camera.fieldOfView=53;camera.transform.position=new Vector3(-13,3.2f,1);camera.transform.LookAt(new Vector3(-5.7f,-.5f,-1));camera.transform.Rotate(Mathf.Sin(t*31)*.4f,0,Mathf.Sin(t*22)*.7f); }
+            { camera.fieldOfView=53;camera.transform.position=new Vector3(-13,3.2f,1);camera.transform.LookAt(new Vector3(-5.7f,-.5f,-1)); }
             else
             {
                 camera.fieldOfView=75;camera.transform.position=world.Avatar.transform.position+Vector3.up*1.57f;
                 Quaternion masksView=Quaternion.LookRotation(new Vector3(-.85f,2.42f,6.6f)-camera.transform.position);
                 float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(15,21,t));camera.transform.rotation=Quaternion.Slerp(masksView,Quaternion.Euler(world.Pitch,world.Yaw,0),blend);
             }
+            CabinTurbulence.Apply(camera,t,t<CabinAt?.65f:1);
+        }
+        public ParticleSystem CreateAirborneSmoke(Transform aircraft)
+        {
+            var copy=Instantiate(smoke,aircraft,false);copy.name="Airborne engine smoke";
+            copy.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);return copy;
         }
         public void ExportAudio(string directory)
         {

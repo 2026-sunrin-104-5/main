@@ -35,6 +35,7 @@ namespace SilentAtoll
         public JArray People => (JArray)State["people"];
         public JObject Active => State["active"] as JObject;
         public JObject Trip => State["trip"] as JObject;
+        public JObject Flight => State["flight"] as JObject;
         public string Phase => (string)State["phase"];
         public int Day => (int)State["day"];
         public string Status => (string)State["status"];
@@ -58,6 +59,7 @@ namespace SilentAtoll
                 ["inventory"] = new JObject(), ["bag"] = new JObject(), ["taken"] = new JObject(),
                 ["picked_units"] = new JArray(),
                 ["collection_limit"] = CollectionSeconds, ["exit_open"] = false,
+                ["flight"] = null,
                 ["people"] = new JArray(data.Characters.Values.Select(row => { var p = (JObject)row["initial_state"].DeepClone(); p["id"] = row["id"].DeepClone(); return p; })),
                 ["flags"] = new JObject(), ["queue"] = new JArray(), ["history"] = new JArray(),
                 ["usage"] = new JObject(), ["last_daily"] = 0, ["bins"] = new JObject(),
@@ -101,11 +103,16 @@ namespace SilentAtoll
         {
             if (Phase == "camp" || Status != "playing") return;
             Require(!float.IsNaN(delta) && !float.IsInfinity(delta) && delta >= 0, "진행 시간이 잘못되었습니다.");
+            if(Phase=="parachute")
+            {
+                DescentFlight.Step(Flight,delta);State["remaining"]=DescentFlight.LandingSeconds(Flight);
+                if(DescentFlight.Clearance(Flight)<=.55f){State["phase"]="landing";State["remaining"]=LandingCut.BlackHoldSeconds;}
+                return;
+            }
             State["remaining"] = Mathf.Max(0, (float)State["remaining"] - delta);
             if ((float)State["remaining"] > 0) return;
             if (Phase == "intro") NextScene();
             else if (Phase == "collect") FailEscape();
-            else if (Phase == "parachute") { State["phase"] = "landing"; State["remaining"] = LandingCut.BlackHoldSeconds; }
             else NextScene();
         }
         public void NextScene()
@@ -198,8 +205,16 @@ namespace SilentAtoll
                 Require(Phase == "collect" && Status == "playing" && (float)State["remaining"] > 0, "지금은 탈출할 수 없습니다.");
                 Require(ExitOpen && OutsideExit, "열린 비상문을 통해 기체 밖으로 나가세요.");
                 foreach (var p in Bag.Properties().ToList()) ChangeItem(p.Name, (int)p.Value);
-                Bag.RemoveAll(); State["phase"] = "parachute"; State["remaining"] = 10f;
+                Bag.RemoveAll(); State["phase"] = "parachute";State["flight"]=DescentFlight.Create();State["remaining"]=DescentFlight.LandingSeconds(Flight);
             });
+        }
+        public void ControlFlight(Vector2 move,Vector2 look,bool deploy)
+        {
+            if(Phase=="parachute" && Status=="playing")DescentFlight.Input(Flight,move,look,deploy);
+        }
+        public void FlightGround(float height)
+        {
+            if(Phase=="parachute" && !float.IsNaN(height) && !float.IsInfinity(height))Flight["ground"]=height;
         }
         void ChangeItem(string id, int amount)
         {
@@ -385,6 +400,7 @@ namespace SilentAtoll
             Require(new[] { "intro", "collect", "parachute", "landing", "camp", "crash" }.Contains(Phase), "알 수 없는 진행 단계입니다.");
             Require(Phase != "crash" || (Status == "game_over" && (float)State["remaining"] == 0), "추락 종료 상태가 잘못되었습니다.");
             Require(State["exit_open"]?.Type == JTokenType.Boolean, "비상문 상태가 잘못되었습니다.");
+            if(Phase=="parachute")DescentFlight.Validate(Flight);
             Require(new[] { "playing", "rescued", "game_over" }.Contains(Status), "잘못된 생존 상태입니다.");
             Require((Status == "game_over") == (AliveCount == 0), "생존자와 게임 종료 상태가 일치하지 않습니다.");
             Require(People.Count == Data.Characters.Count && People.Select(p => (string)p["id"]).Distinct().Count() == People.Count, "생존자 기록이 잘못되었습니다.");
@@ -427,6 +443,7 @@ namespace SilentAtoll
                     session.SetPosition(new Vector3(Mathf.Clamp(position.x,-1.6f,1.6f),Mathf.Clamp(position.y,.56f,.85f),Mathf.Clamp(position.z,-11.05f,9.6f)));
                 }
             }
+            if(session.Phase=="parachute" && session.Flight==null)session.State["flight"]=DescentFlight.FromLegacy((float)session.State["remaining"]);
             if (session.State["bins"] == null) session.State["bins"] = new JObject();
             if (session.State["yaw"] == null) session.State["yaw"] = 180;
             if (session.State["pitch"] == null) session.State["pitch"] = 0;

@@ -17,7 +17,7 @@ namespace SilentAtoll
         bool menu = true, overwrite, canContinue;
         string error = "", outcome = "", tab = "camp", person = "Eden", location = "grocery_store", notice = "";
         JObject selected = new JObject();
-        float saveElapsed, drift, uiScale;
+        float saveElapsed, uiScale;
         Vector2 offset, scroll;
         Texture2D buttonTexture, hoverTexture;
         string savePath;
@@ -41,7 +41,7 @@ namespace SilentAtoll
         {
             var preview = GameObject.Find("Aircraft editor preview"); if (preview != null) preview.SetActive(false);
             Application.targetFrameRate = 60; Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
-            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough") || Environment.GetCommandLineArgs().Contains("-qa-opening") || Environment.GetCommandLineArgs().Contains("-qa-escape");
+            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough") || Environment.GetCommandLineArgs().Contains("-qa-opening") || Environment.GetCommandLineArgs().Contains("-qa-escape") || Environment.GetCommandLineArgs().Contains("-qa-flight");
             Application.runInBackground = qaMode;
             font = Resources.Load<Font>("Fonts/NotoSansKR"); data = new Catalog();
             savePath = Path.Combine(Argument("-save-dir", Application.persistentDataPath), "unity-slot-v2.json");
@@ -50,6 +50,7 @@ namespace SilentAtoll
             world.Build(data); RefreshContinue();
             if (Environment.GetCommandLineArgs().Contains("-qa-opening")) StartCoroutine(OpeningPlaythrough());
             else if (Environment.GetCommandLineArgs().Contains("-qa-escape")) StartCoroutine(EscapePlaythrough());
+            else if (Environment.GetCommandLineArgs().Contains("-qa-flight")) StartCoroutine(FlightPlaythrough());
             else if (Environment.GetCommandLineArgs().Contains("-qa-playthrough")) StartCoroutine(Playthrough());
         }
         static Texture2D Solid(Color color) { var t = new Texture2D(1, 1); t.SetPixel(0, 0, color); t.Apply(); return t; }
@@ -128,14 +129,14 @@ namespace SilentAtoll
         {
             frameSeconds += Time.unscaledDeltaTime; frameCount++;
             string phase = Session?.Phase ?? "intro";
-            bool captureMouse = !menu && error.Length == 0 && phase == "collect" && !inventoryOpen && Application.isFocused;
+            bool captureMouse = !menu && error.Length == 0 && (phase == "collect" || phase=="parachute") && !inventoryOpen && Application.isFocused;
             Cursor.lockState = captureMouse ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !captureMouse;
             landingCut.Observe(menu ? "menu" : phase, Application.isFocused || qaMode ? Time.deltaTime : 0);
             world.Opening.Synchronize(menu ? "menu" : phase, Session == null ? OpeningSequence.Duration : (float)Session.State["remaining"],
                 !Application.isFocused && !qaMode, Time.deltaTime);
             world.MapView = !menu && phase == "camp" && islandView;
             world.Show(phase, menu);
-            world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], drift);
+            world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], Session?.Flight);
             if (Input.GetKeyDown(KeyCode.F11)) Screen.fullScreen = !Screen.fullScreen;
             if (menu || error.Length > 0 || Session == null) return;
             if (Input.GetKeyDown(KeyCode.Escape) && phase == "collect" && inventoryOpen) { inventoryOpen = false; return; }
@@ -147,7 +148,7 @@ namespace SilentAtoll
                 if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.I)) inventoryOpen = !inventoryOpen;
                 if (captureMouse && !qaMode) world.Look(new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")));
                 if (!inventoryOpen) world.Walk(new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")), Time.deltaTime);
-                world.UpdateCamera(phase, false, (float)Session.State["remaining"], drift);
+                world.UpdateCamera(phase, false, (float)Session.State["remaining"], Session.Flight);
                 Session.SetPosition(world.Avatar.transform.position);
                 int target = inventoryOpen ? -1 : NearSupply();
                 for (int i = 0; i < world.Supplies.Count; i++) world.Supplies[i].GetComponent<Collectible>().Highlight(i == target);
@@ -155,7 +156,14 @@ namespace SilentAtoll
                 if (!inventoryOpen && Input.GetKeyDown(KeyCode.F) && Session.AtExit) Execute(Session.ToggleExit);
                 if (world.Exit.IsPassable && Session.OutsideExit) Execute(Session.Jump);
             }
-            if (phase == "parachute") drift = Mathf.Clamp(drift + Input.GetAxisRaw("Horizontal") * Time.deltaTime * 3, -7, 7);
+            if (phase == "parachute")
+            {
+                if(!qaMode)Session.ControlFlight(new Vector2(Input.GetAxisRaw("Horizontal"),Input.GetAxisRaw("Vertical")),
+                    captureMouse?new Vector2(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y")):Vector2.zero,Input.GetKeyDown(KeyCode.Space));
+                var position=world.CampPosition+DescentFlight.Position(Session.Flight);
+                Session.FlightGround(world.GroundAt(position,out var ground)?ground.point.y-world.CampPosition.y:0);
+                world.UpdateCamera(phase,false,(float)Session.State["remaining"],Session.Flight);
+            }
             if (phase == "intro" && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))) Execute(Session.NextScene);
             if (Application.isFocused || Application.isBatchMode || qaMode)
             {
@@ -244,12 +252,15 @@ namespace SilentAtoll
                 HudText(new Rect(1530, 1010, 330, 35), "Enter  건너뛰기", 18, TextAnchor.MiddleRight, new Color(1,1,1,.45f));
                 return;
             }
-            Box(0, 0, 1920, 120, Ink); Box(0, 850, 1920, 230, Ink);
-            Text(90, 40, 1000, 60, "SILENT ATOLL  /  PROLOGUE", 28, Gold, true);
-            string heading = Session.Phase == "intro" ? "엔진이 멈췄다." : Session.Phase == "parachute" ? "바람을 따라, 섬으로" : "모래 위에, 네 개의 발자국.";
-            string caption = Session.Phase == "intro" ? "기체가 고도를 잃고 있습니다. 필요한 물자를 챙겨 탈출하세요." : Session.Phase == "parachute" ? "A / D로 바람을 버티세요. 어디든, 살아서 내려가야 합니다." : "네 사람은 해변에서 다시 만났습니다. 가져온 물자로 생존을 시작합니다.";
-            Text(95, 880, 1350, 80, heading, 47, Paper, true); Text(95, 970, 1350, 70, caption, 26, Paper);
-            if (Session.Phase == "intro" && Button(1450, 930, 370, "기내로 이동 →")) Execute(Session.NextScene);
+            if(Session.Phase=="parachute" && Session.Flight!=null)
+            {
+                var flight=Session.Flight;var white=new Color(.95f,.96f,.94f,.85f);
+                HudText(new Rect(65,930,250,35),$"{Mathf.CeilToInt(DescentFlight.Clearance(flight))} m",24,TextAnchor.MiddleLeft,white);
+                HudText(new Rect(65,968,250,35),$"{Mathf.RoundToInt(DescentFlight.Velocity(flight).magnitude*3.6f)} km/h",20,TextAnchor.MiddleLeft,white);
+                bool open=(bool)flight["deployed"];
+                if((!open && (float)flight["elapsed"]<5) || (open && (float)flight["opening"]<3))
+                    HudText(new Rect(500,990,1000,40),open?"WASD  조종  ·  마우스  시점":"WASD  방향  ·  마우스  시점  ·  Space  낙하산",18,TextAnchor.MiddleCenter,new Color(1,1,1,.65f));
+            }
         }
         void HudText(Rect rect, string value, int size, TextAnchor alignment, Color color)
         {
@@ -497,6 +508,55 @@ namespace SilentAtoll
                 ["narration_audio"]=narration,["separate_cabin_broadcast"]=broadcast,["silent_parenthesized_thought"]=thought,["calm_before_failure"]=calm,["engine_smoke"]=failed,["oxygen_masks"]=world.Opening.DeployedMasks,
                 ["mid_opening_save_restore"]=saved,["automatic_collection_handoff"]=handoff,["emergency_restored_in_collection"]=restored,["error"]=error};
             File.WriteAllText(Path.Combine(directory,"opening.json"),result.ToString());Application.Quit((bool)result["success"]?0:15);
+        }
+        IEnumerator FlightPlaythrough()
+        {
+            string directory=Argument("-qa-dir",Path.Combine(Application.persistentDataPath,"FlightQA"));Directory.CreateDirectory(directory);
+            StartNew(12);Session.NextScene();yield return null;
+            world.AimAt(new Vector3(0,2,-4));yield return null;
+            Quaternion initial=world.View.transform.rotation;Vector3 bodyPosition=world.Avatar.transform.position;float shake=0;
+            string cabinFrames=Path.Combine(directory,"cabin-frames");Directory.CreateDirectory(cabinFrames);var cabinTimes=new JArray();float start=Time.time,lastCabin=-1;
+            float until=Time.time+1.4f;
+            while(Time.time<until)
+            {
+                shake=Mathf.Max(shake,Quaternion.Angle(initial,world.View.transform.rotation));
+                if(Time.time-lastCabin>.12f){lastCabin=Time.time;string name=cabinTimes.Count.ToString("000");cabinTimes.Add(new JObject{["file"]=name+".png",["time"]=Time.time-start});yield return Capture(cabinFrames,name);}
+                yield return null;
+            }
+            File.WriteAllText(Path.Combine(directory,"cabin-frame-times.json"),cabinTimes.ToString());
+            yield return Capture(directory,"01-collect-buffeting");
+            bool stableCollision=Vector2.Distance(new Vector2(bodyPosition.x,bodyPosition.z),new Vector2(world.Avatar.transform.position.x,world.Avatar.transform.position.z))<.01f;
+            world.PlacePlayer(new Vector3(-1.45f,.6f,-10.2f));Session.SetPosition(world.Avatar.transform.position);Execute(Session.ToggleExit);
+            yield return new WaitForSeconds(.9f);yield return WalkTo(SurvivalSession.EscapedPosition+Vector3.left*.25f);yield return null;
+            string frames=Path.Combine(directory,"frames");Directory.CreateDirectory(frames);var times=new JArray();int index=0;float last=-1;
+            bool fall=false,manual=false,canopy=false,saved=false;float firstX=0,steeringDistance=0;
+            while(Session.Phase=="parachute")
+            {
+                float t=(float)Session.Flight["elapsed"];
+                if(t>1 && !fall){fall=!(bool)Session.Flight["deployed"] && DescentFlight.Velocity(Session.Flight).y< -8;firstX=DescentFlight.Position(Session.Flight).x;yield return Capture(directory,"02-freefall");}
+                if(t>2 && t<4)steeringDistance=Mathf.Max(steeringDistance,Mathf.Abs(DescentFlight.Position(Session.Flight).x-firstX));
+                if(t>2 && t<4)Session.ControlFlight(new Vector2(.7f,.35f),new Vector2(.07f,-.02f),false);
+                else Session.ControlFlight(Vector2.zero,Vector2.zero,false);
+                if(t>6.4f && !manual){Session.ControlFlight(Vector2.zero,Vector2.zero,true);manual=true;}
+                if(DescentFlight.Deployment(Session.Flight)>.99f && !canopy){canopy=true;yield return Capture(directory,"03-canopy-control");}
+                if(canopy && !saved)
+                {
+                    Save();string before=Session.State.ToString();menu=true;yield return null;Continue();
+                    saved=before==Session.State.ToString();yield return null;yield return Capture(directory,"04-flight-resumed");
+                }
+                if(t-last>.14f){last=t;times.Add(new JObject{["file"]=index.ToString("000")+".png",["time"]=t});yield return Capture(frames,(index++).ToString("000"));}
+                yield return null;
+            }
+            bool landing=Session.Phase=="landing";
+            yield return Capture(directory,"05-landing-blackout");
+            while(Session.Phase!="camp" || landingCut.RevealRemaining>0)yield return null;
+            yield return Capture(directory,"06-camp");
+            bool steered=steeringDistance>.5f;
+            var result=new JObject{["success"]=fall && manual && canopy && saved && landing && shake>.25f && stableCollision && steered && error.Length==0,
+                ["freefall_before_canopy"]=fall,["manual_deployment"]=manual,["canopy_inflation"]=canopy,["midair_save_resume"]=saved,["steering_changes_position"]=steered,["steering_distance_metres"]=steeringDistance,
+                ["cabin_rotation_range_degrees"]=shake,["stable_collection_collision_frame"]=stableCollision,["blackout_then_camp"]=landing,["error"]=error,["average_fps"]=Math.Round(frameCount/Math.Max(.001,frameSeconds),1)};
+            File.WriteAllText(Path.Combine(directory,"frame-times.json"),times.ToString());File.WriteAllText(Path.Combine(directory,"flight.json"),result.ToString());
+            Application.Quit((bool)result["success"]?0:19);
         }
         IEnumerator EscapePlaythrough()
         {

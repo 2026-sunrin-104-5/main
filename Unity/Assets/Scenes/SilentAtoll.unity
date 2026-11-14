@@ -1014,6 +1014,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SilentAtoll.WorldFactory
   aircraftPrefab: {fileID: 919132149155446097, guid: 051a7d4d2023f49a393a546a12b33715, type: 3}
   humanPrefab: {fileID: 919132149155446097, guid: 4561d2287b9a8449d99d9b424ea79cff, type: 3}
+  flightHumanPrefab: {fileID: 919132149155446097, guid: db757825f811a45b0a75ed0eb4cd4766, type: 3}
   islandPrefab: {fileID: 919132149155446097, guid: de80882069a864d828fe3c005872866e, type: 3}
   supplyPrefab: {fileID: 919132149155446097, guid: d2fb1c73c91204a7da04cb75deb862ff, type: 3}
   Depot: {fileID: 0}

@@ -34,7 +34,8 @@
     "full_bag_no_loss": true,
     "physical_depot": true,
     "all_six_item_types_collected": true,
-    "legacy_save_migration": "passed"
+    "legacy_save_migration": "passed",
+    "continuous_emergency_buffeting": true
   },
   "collection_hud": "visually verified: no title, control guide, notification bars or interaction panels",
   "opening": {
@@ -121,5 +122,33 @@
       "full_playthrough": 0,
       "opening": 0
     }
+  },
+  "playable_descent": {
+    "success": true,
+    "freefall_before_canopy": true,
+    "manual_deployment": true,
+    "canopy_inflation": true,
+    "midair_save_resume": true,
+    "steering_changes_position": true,
+    "steering_distance_metres": 17.3783932,
+    "cabin_rotation_range_degrees": 1.56769252,
+    "stable_collection_collision_frame": true,
+    "blackout_then_camp": true,
+    "error": "",
+    "average_fps": 65.8,
+    "native_player_exit_code": 0,
+    "auto_deploy_altitude_metres": 150,
+    "manual_deploy_key": "Space",
+    "saved_trajectory_and_camera": true,
+    "legacy_parachute_migration": "passed",
+    "large_cinematic_panels_removed": true,
+    "final_player_exit_codes": {
+      "flight": 0,
+      "full_playthrough": 0,
+      "escape_rules": 0,
+      "opening": 0
+    },
+    "full_collection_to_camp": "passed with continuous cabin buffeting",
+    "full_playthrough_average_fps": 97.9
   }
 }

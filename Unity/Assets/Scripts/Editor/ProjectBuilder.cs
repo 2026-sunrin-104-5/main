@@ -99,6 +99,18 @@ public static class ProjectBuilder
         humanImporter.SaveAndReimport();
         world.humanPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Art/Characters/Survivor.fbx");
         if (world.humanPrefab == null) throw new Exception("Anatomical survivor FBX was not imported");
+        const string flightModel="Assets/Art/Characters/DescentSurvivor.fbx";
+        var flightImporter=(ModelImporter)AssetImporter.GetAtPath(flightModel);
+        if(flightImporter==null)throw new Exception("Run tools/build_descent_survivor.py before preparing the project");
+        flightImporter.bakeAxisConversion=true;flightImporter.importAnimation=false;flightImporter.importBlendShapes=true;flightImporter.SaveAndReimport();
+        foreach(var original in AssetDatabase.LoadAllAssetsAtPath(flightModel).OfType<Material>())
+        {
+            var material=AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/"+original.name+".mat");
+            if(material==null)throw new Exception("Missing shared survivor material "+original.name);
+            flightImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material),original.name),material);
+        }
+        flightImporter.SaveAndReimport();world.flightHumanPrefab=AssetDatabase.LoadAssetAtPath<GameObject>(flightModel);
+        Assert(AssetDatabase.LoadAllAssetsAtPath(flightModel).OfType<Mesh>().Any(m=>m.blendShapeCount>0),"freefall and canopy poses imported");
         const string suppliesPath = "Assets/Art/Supplies/CabinSupplies.fbx";
         var suppliesImporter = (ModelImporter)AssetImporter.GetAtPath(suppliesPath);
         if (suppliesImporter == null) throw new Exception("Run tools/build_cabin_supplies.py before preparing the project");
@@ -289,6 +301,24 @@ public static class ProjectBuilder
         var oldSave=new SurvivalSession(data,12);oldSave.NextScene();oldSave.State["remaining"]=20;oldSave.State.Remove("collection_limit");oldSave.State.Remove("exit_open");File.WriteAllText(path,oldSave.State.ToString());
         var upgraded=SurvivalSession.Load(data,path);Assert((float)upgraded.State["remaining"]==35 && !upgraded.ExitOpen,"old forty-five-second saves retain elapsed collection time");
         Debug.Log("ESCAPE_RULES_OK sixty-second deadline, no auto escape, closed door, door crossing, fatal timeout, late rejection, long frame, save restore and legacy migration");
+        var air=DescentFlight.Create();DescentFlight.Step(air,2);
+        Assert(!(bool)air["deployed"] && DescentFlight.Position(air).y<DescentFlight.StartAltitude && DescentFlight.Velocity(air).y< -15,"freefall accelerates before the canopy deploys");
+        var left=(JObject)air.DeepClone();var right=(JObject)air.DeepClone();
+        DescentFlight.Input(left,Vector2.left,Vector2.zero,false);DescentFlight.Input(right,Vector2.right,Vector2.zero,false);
+        DescentFlight.Step(left,2);DescentFlight.Step(right,2);
+        Assert(DescentFlight.Position(right).x-DescentFlight.Position(left).x>10,"air steering changes the real trajectory");
+        DescentFlight.Input(air,Vector2.zero,new Vector2(15,-5),true);DescentFlight.Step(air,2);
+        Assert((bool)air["deployed"] && DescentFlight.Deployment(air)>.99f && DescentFlight.Velocity(air).y> -10,"manual deployment slows the fall and inflates the canopy");
+        var automatic=DescentFlight.Create();int flightGuard=0;
+        while(!(bool)automatic["deployed"] && flightGuard++<1000)DescentFlight.Step(automatic,.05f);
+        Assert((bool)automatic["deployed"] && DescentFlight.Clearance(automatic)<DescentFlight.AutoDeployAltitude,"low altitude automatically deploys a canopy");
+        var airborne=new SurvivalSession(data);airborne.NextScene();airborne.SetPosition(SurvivalSession.ExitPosition);airborne.ToggleExit();airborne.SetPosition(SurvivalSession.EscapedPosition);airborne.Jump();airborne.Tick(3);
+        airborne.ControlFlight(new Vector2(.6f,.8f),new Vector2(5,-2),false);airborne.Save(path);before=airborne.State.ToString();
+        Assert(SurvivalSession.Load(data,path).State.ToString()==before,"position velocity camera and canopy save exactly in flight");
+        var legacyAir=(JObject)airborne.State.DeepClone();legacyAir.Remove("flight");legacyAir["remaining"]=8;File.WriteAllText(path,legacyAir.ToString());
+        var resumedAir=SurvivalSession.Load(data,path);Assert((bool)resumedAir.Flight["deployed"] && DescentFlight.Clearance(resumedAir.Flight)>0,"old parachute saves migrate above ground");
+        Assert(CabinTurbulence.Rotation(0).sqrMagnitude==0 && Vector3.Distance(CabinTurbulence.Rotation(23),CabinTurbulence.Rotation(24))>.1f,"buffeting begins after failure and continues during collection");
+        Debug.Log("FLIGHT_OK accelerating freefall, real steering, manual and automatic deployment, flight persistence, legacy migration, continuous cabin buffeting");
     }
     static void Resolve(SurvivalSession game)
     {
