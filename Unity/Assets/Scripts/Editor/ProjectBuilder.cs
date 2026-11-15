@@ -111,6 +111,9 @@ public static class ProjectBuilder
         }
         flightImporter.SaveAndReimport();world.flightHumanPrefab=AssetDatabase.LoadAssetAtPath<GameObject>(flightModel);
         Assert(AssetDatabase.LoadAllAssetsAtPath(flightModel).OfType<Mesh>().Any(m=>m.blendShapeCount>0),"freefall and canopy poses imported");
+        var flightMarkers=world.flightHumanPrefab.GetComponentsInChildren<Transform>().Select(t=>t.name).ToArray();
+        Assert(new[]{"DiveGripL","DiveGripR","FreeGripL","FreeGripR","CanopyGripL","CanopyGripR","ShoulderL","ShoulderR"}.All(flightMarkers.Contains),"suspension and hand anchors imported");
+        Assert(AssetDatabase.LoadAllAssetsAtPath(flightModel).OfType<Mesh>().Any(m=>Enumerable.Range(0,m.blendShapeCount).Any(i=>m.GetBlendShapeName(i).EndsWith("Dive"))),"held dive pose imported");
         const string suppliesPath = "Assets/Art/Supplies/CabinSupplies.fbx";
         var suppliesImporter = (ModelImporter)AssetImporter.GetAtPath(suppliesPath);
         if (suppliesImporter == null) throw new Exception("Run tools/build_cabin_supplies.py before preparing the project");
@@ -318,6 +321,18 @@ public static class ProjectBuilder
         var legacyAir=(JObject)airborne.State.DeepClone();legacyAir.Remove("flight");legacyAir["remaining"]=8;File.WriteAllText(path,legacyAir.ToString());
         var resumedAir=SurvivalSession.Load(data,path);Assert((bool)resumedAir.Flight["deployed"] && DescentFlight.Clearance(resumedAir.Flight)>0,"old parachute saves migrate above ground");
         Assert(CabinTurbulence.Rotation(0).sqrMagnitude==0 && Vector3.Distance(CabinTurbulence.Rotation(23),CabinTurbulence.Rotation(24))>.1f,"buffeting begins after failure and continues during collection");
+        var diveFall=DescentFlight.Create();var glideFall=DescentFlight.Create();
+        DescentFlight.Input(diveFall,Vector2.zero,Vector2.zero,false,true);DescentFlight.Step(diveFall,7);DescentFlight.Step(glideFall,7);
+        Assert(DescentFlight.Velocity(diveFall).y<DescentFlight.Velocity(glideFall).y-10,"held dive produces a faster real descent");
+        var turning=DescentFlight.FromLegacy(20);DescentFlight.Input(turning,Vector2.left,new Vector2(35,0),false);DescentFlight.Step(turning,.1f);
+        Assert(Mathf.Abs((float)turning["bank"])>1 && Mathf.Abs(Mathf.DeltaAngle((float)turning["heading"],(float)turning["yaw"]))>10,"canopy banks and heading lags the camera");
+        var braking=DescentFlight.FromLegacy(20);var driving=DescentFlight.FromLegacy(20);
+        DescentFlight.Input(braking,Vector2.down,Vector2.zero,false);DescentFlight.Input(driving,Vector2.up,Vector2.zero,false);
+        DescentFlight.Step(braking,3);DescentFlight.Step(driving,3);
+        Assert(DescentFlight.Velocity(braking).magnitude<DescentFlight.Velocity(driving).magnitude*.6f,"pulling brakes reduces airspeed and sink rate");
+        var previousFlight=(JObject)airborne.State.DeepClone();var previousVector=(JObject)previousFlight["flight"];
+        previousVector.Remove("heading");previousVector.Remove("bank");previousVector.Remove("dive");previousVector.Remove("dive_amount");File.WriteAllText(path,previousFlight.ToString());
+        var upgradedFlight=SurvivalSession.Load(data,path);Assert(upgradedFlight.Flight["heading"]!=null && !(bool)upgradedFlight.Flight["dive"],"previous freefall saves gain inertial controls");
         Debug.Log("FLIGHT_OK accelerating freefall, real steering, manual and automatic deployment, flight persistence, legacy migration, continuous cabin buffeting");
     }
     static void Resolve(SurvivalSession game)

@@ -159,7 +159,7 @@ namespace SilentAtoll
             if (phase == "parachute")
             {
                 if(!qaMode)Session.ControlFlight(new Vector2(Input.GetAxisRaw("Horizontal"),Input.GetAxisRaw("Vertical")),
-                    captureMouse?new Vector2(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y")):Vector2.zero,Input.GetKeyDown(KeyCode.Space));
+                    captureMouse?new Vector2(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y")):Vector2.zero,Input.GetKeyDown(KeyCode.Space),Input.GetKey(KeyCode.LeftShift));
                 var position=world.CampPosition+DescentFlight.Position(Session.Flight);
                 Session.FlightGround(world.GroundAt(position,out var ground)?ground.point.y-world.CampPosition.y:0);
                 world.UpdateCamera(phase,false,(float)Session.State["remaining"],Session.Flight);
@@ -259,7 +259,7 @@ namespace SilentAtoll
                 HudText(new Rect(65,968,250,35),$"{Mathf.RoundToInt(DescentFlight.Velocity(flight).magnitude*3.6f)} km/h",20,TextAnchor.MiddleLeft,white);
                 bool open=(bool)flight["deployed"];
                 if((!open && (float)flight["elapsed"]<5) || (open && (float)flight["opening"]<3))
-                    HudText(new Rect(500,990,1000,40),open?"WASD  조종  ·  마우스  시점":"WASD  방향  ·  마우스  시점  ·  Space  낙하산",18,TextAnchor.MiddleCenter,new Color(1,1,1,.65f));
+                    HudText(new Rect(500,990,1000,40),open?"W 전진 · S 제동 · A/D 선회 · 마우스 시점":"WASD 방향 · Shift 급강하 · Space 낙하산",18,TextAnchor.MiddleCenter,new Color(1,1,1,.65f));
             }
         }
         void HudText(Rect rect, string value, int size, TextAnchor alignment, Color color)
@@ -529,16 +529,31 @@ namespace SilentAtoll
             world.PlacePlayer(new Vector3(-1.45f,.6f,-10.2f));Session.SetPosition(world.Avatar.transform.position);Execute(Session.ToggleExit);
             yield return new WaitForSeconds(.9f);yield return WalkTo(SurvivalSession.EscapedPosition+Vector3.left*.25f);yield return null;
             string frames=Path.Combine(directory,"frames");Directory.CreateDirectory(frames);var times=new JArray();int index=0;float last=-1;
-            bool fall=false,manual=false,canopy=false,saved=false;float firstX=0,steeringDistance=0;
+            bool fall=false,manual=false,canopy=false,saved=false,banked=false,openingFrame=false,dove=false,inspected=false;float firstX=0,steeringDistance=0,maxBank=0,maxLineGap=0,maxSeamGap=0;
             while(Session.Phase=="parachute")
             {
                 float t=(float)Session.Flight["elapsed"];
                 if(t>1 && !fall){fall=!(bool)Session.Flight["deployed"] && DescentFlight.Velocity(Session.Flight).y< -8;firstX=DescentFlight.Position(Session.Flight).x;yield return Capture(directory,"02-freefall");}
                 if(t>2 && t<4)steeringDistance=Mathf.Max(steeringDistance,Mathf.Abs(DescentFlight.Position(Session.Flight).x-firstX));
                 if(t>2 && t<4)Session.ControlFlight(new Vector2(.7f,.35f),new Vector2(.07f,-.02f),false);
+                else if(t>4 && t<4.9f)Session.ControlFlight(Vector2.up,Vector2.zero,false,true);
+                else if(t>9 && t<11)Session.ControlFlight(new Vector2(-1,.5f),Vector2.zero,false);
+                else if(t>11 && t<12.5f)Session.ControlFlight(new Vector2(1,-.7f),Vector2.zero,false);
                 else Session.ControlFlight(Vector2.zero,Vector2.zero,false);
-                if(t>6.4f && !manual){Session.ControlFlight(Vector2.zero,Vector2.zero,true);manual=true;}
+                if(t>5.5f && !manual){manual=!(bool)Session.Flight["deployed"];Session.ControlFlight(Vector2.zero,Vector2.zero,true);}
+                if(t>4.7f && !dove){dove=(float)Session.Flight["dive_amount"]>.6f;yield return Capture(directory,"02a-dive");}
+                float opening=(float)Session.Flight["opening"];
+                if(opening>.75f && !openingFrame){openingFrame=true;yield return Capture(directory,"02b-opening-snatch");}
+                if(t>10.4f && !banked){banked=true;yield return Capture(directory,"03b-banked-turn");}
+                if(DescentFlight.Deployment(Session.Flight)>.99f){maxBank=Mathf.Max(maxBank,Mathf.Abs(world.Descent.BodyBank));maxLineGap=Mathf.Max(maxLineGap,world.Descent.SuspensionGap);maxSeamGap=Mathf.Max(maxSeamGap,world.Descent.CanopySeamGap);}
                 if(DescentFlight.Deployment(Session.Flight)>.99f && !canopy){canopy=true;yield return Capture(directory,"03-canopy-control");}
+                if(t>13 && !inspected)
+                {
+                    inspected=true;var facing=Quaternion.Euler(0,(float)Session.Flight["heading"],0);
+                    world.View.transform.position=world.Descent.Player.transform.position+facing*new Vector3(3,4.5f,8);
+                    world.View.transform.LookAt(world.Descent.Player.transform.position+Vector3.up*4.7f);
+                    yield return Capture(directory,"03c-inlet-detail");
+                }
                 if(canopy && !saved)
                 {
                     Save();string before=Session.State.ToString();menu=true;yield return null;Continue();
@@ -552,8 +567,8 @@ namespace SilentAtoll
             while(Session.Phase!="camp" || landingCut.RevealRemaining>0)yield return null;
             yield return Capture(directory,"06-camp");
             bool steered=steeringDistance>.5f;
-            var result=new JObject{["success"]=fall && manual && canopy && saved && landing && shake>.25f && stableCollision && steered && error.Length==0,
-                ["freefall_before_canopy"]=fall,["manual_deployment"]=manual,["canopy_inflation"]=canopy,["midair_save_resume"]=saved,["steering_changes_position"]=steered,["steering_distance_metres"]=steeringDistance,
+            var result=new JObject{["success"]=fall && manual && canopy && saved && landing && shake>.25f && stableCollision && steered && dove && banked && maxBank>8 && maxLineGap<.01f && maxSeamGap<.001f && world.Descent.CanopyCells==9 && error.Length==0,
+                ["freefall_before_canopy"]=fall,["manual_deployment"]=manual,["held_dive_animation"]=dove,["canopy_inflation"]=canopy,["midair_save_resume"]=saved,["steering_changes_position"]=steered,["steering_distance_metres"]=steeringDistance,["banked_turn_degrees"]=maxBank,["suspension_attachment_gap_metres"]=maxLineGap,["inflated_canopy_cells"]=world.Descent.CanopyCells,["cell_seam_gap_metres"]=maxSeamGap,
                 ["cabin_rotation_range_degrees"]=shake,["stable_collection_collision_frame"]=stableCollision,["blackout_then_camp"]=landing,["error"]=error,["average_fps"]=Math.Round(frameCount/Math.Max(.001,frameSeconds),1)};
             File.WriteAllText(Path.Combine(directory,"frame-times.json"),times.ToString());File.WriteAllText(Path.Combine(directory,"flight.json"),result.ToString());
             Application.Quit((bool)result["success"]?0:19);

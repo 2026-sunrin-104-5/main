@@ -45,26 +45,38 @@ for o in meshes:
     weights=[(g.group,g.weight) for g in vert.groups]
     for index,weight in weights:o.vertex_groups[index].add([vert.index],weight*(1-factor),'REPLACE')
     o.vertex_groups['chest'].add([vert.index],factor,'ADD')
-def pose(canopy):
+def pose(canopy,dive=False):
  for b in rig.pose.bones:b.rotation_mode='XYZ';b.rotation_euler=(0,0,0)
  for side in [-1,1]:
   suffix='L' if side<0 else 'R'
   arm=rig.pose.bones['upper_arm'+suffix];rest=arm.bone.matrix_local.to_quaternion();arm.rotation_mode='QUATERNION'
-  arm.rotation_quaternion=rest.inverted() @ Quaternion((0,1,0),side*math.radians(-135 if canopy else -65)) @ rest
-  rig.pose.bones['forearm'+suffix].rotation_euler.x=math.radians(-16 if canopy else -28)
-  rig.pose.bones['calf'+suffix].rotation_euler.x=math.radians(18 if canopy else 72)
+  arm.rotation_quaternion=rest.inverted() @ Quaternion((0,1,0),side*math.radians(-112 if canopy else (-8 if dive else -70))) @ rest
+  rig.pose.bones['forearm'+suffix].rotation_euler.x=math.radians(-68 if canopy else (-5 if dive else -45))
+  rig.pose.bones['calf'+suffix].rotation_euler.x=math.radians(28 if canopy else (8 if dive else 72))
  bpy.context.view_layer.update()
 def capture():
  graph=bpy.context.evaluated_depsgraph_get();return {o.name:[v.co.copy() for v in o.evaluated_get(graph).data.vertices] for o in meshes}
-pose(False);freefall=capture();pose(True);canopy=capture()
+pose(False);freefall=capture()
+anchors={}
+for suffix in ['L','R']:anchors['FreeGrip'+suffix]=rig.pose.bones['hand'+suffix].head.copy()
+pose(True);canopy=capture()
+for suffix in ['L','R']:anchors['CanopyGrip'+suffix]=rig.pose.bones['hand'+suffix].head.copy()
+pose(False,True);dive=capture()
+for suffix in ['L','R']:anchors['DiveGrip'+suffix]=rig.pose.bones['hand'+suffix].head.copy()
+for side in [-1,1]:anchors['Shoulder'+('L' if side<0 else 'R')]=(side*.17,-.01,1.37)
 for o in meshes:
  o.modifiers.clear();o.parent=None;o.matrix_world.identity()
  for v,p in zip(o.data.vertices,freefall[o.name]):v.co=p
  o.data.update();o.shape_key_add(name='Basis');key=o.shape_key_add(name='UnderCanopy')
  for v,p in zip(key.data,canopy[o.name]):v.co=p
  key.value=0
+ key=o.shape_key_add(name='Dive')
+ for v,p in zip(key.data,dive[o.name]):v.co=p
+ key.value=0
 bpy.data.objects.remove(rig,do_unlink=True)
+for name,location in anchors.items():
+ marker=bpy.data.objects.new(name,None);bpy.context.collection.objects.link(marker);marker.location=location;marker.empty_display_size=.04
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'SourceArt/Characters/DescentSurvivor.blend'))
-bpy.ops.export_scene.fbx(filepath=str(ROOT/'Unity/Assets/Art/Characters/DescentSurvivor.fbx'),use_selection=True,object_types={'MESH'},axis_forward='-Z',axis_up='Y',bake_anim=False,add_leaf_bones=False,path_mode='STRIP')
+bpy.ops.export_scene.fbx(filepath=str(ROOT/'Unity/Assets/Art/Characters/DescentSurvivor.fbx'),use_selection=True,object_types={'MESH','EMPTY'},axis_forward='-Z',axis_up='Y',bake_anim=False,add_leaf_bones=False,path_mode='STRIP')
 print('DESCENT_POSES_OK',[(o.name,len(o.data.vertices)) for o in meshes],flush=True)

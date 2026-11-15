@@ -208,9 +208,9 @@ namespace SilentAtoll
                 Bag.RemoveAll(); State["phase"] = "parachute";State["flight"]=DescentFlight.Create();State["remaining"]=DescentFlight.LandingSeconds(Flight);
             });
         }
-        public void ControlFlight(Vector2 move,Vector2 look,bool deploy)
+        public void ControlFlight(Vector2 move,Vector2 look,bool deploy,bool dive=false)
         {
-            if(Phase=="parachute" && Status=="playing")DescentFlight.Input(Flight,move,look,deploy);
+            if(Phase=="parachute" && Status=="playing")DescentFlight.Input(Flight,move,look,deploy,dive);
         }
         public void FlightGround(float height)
         {
@@ -444,6 +444,7 @@ namespace SilentAtoll
                 }
             }
             if(session.Phase=="parachute" && session.Flight==null)session.State["flight"]=DescentFlight.FromLegacy((float)session.State["remaining"]);
+            DescentFlight.Upgrade(session.Flight);
             if (session.State["bins"] == null) session.State["bins"] = new JObject();
             if (session.State["yaw"] == null) session.State["yaw"] = 180;
             if (session.State["pitch"] == null) session.State["pitch"] = 0;
