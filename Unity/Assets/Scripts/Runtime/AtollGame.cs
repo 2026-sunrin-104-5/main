@@ -530,7 +530,8 @@ namespace SilentAtoll
             File.Delete(savePath);notice="";
             var previous=new SurvivalSession(data,734);previous.NextScene();previous.PickupUnit("water_a:0");previous.Save(savePath);RefreshContinue();
             bool available=canContinue;
-            bool supplied=illustratedMenu.AlignedHoverCount==4&&illustratedMenu.LetterPixelCoverage.All(n=>n>50);
+            bool supplied=illustratedMenu.AlignedHoverCount==4&&illustratedMenu.LetterPixelCoverage.All(n=>n>50)&&illustratedMenu.NewGameLetterPixelCoverage>100;
+            illustratedMenu.ReviewPointer=new Vector2(1100,1000);yield return new WaitForSeconds(.18f);yield return Capture(directory,"02-new-game-normal");
             bool allHit=true;
             for(int n=0;n<4;n++)
             {
@@ -555,7 +556,7 @@ namespace SilentAtoll
             File.Delete(savePath);RefreshContinue();
             illustratedMenu.ReviewPointer=IllustratedMenu.Center(0,image);MenuAction(Click(0));bool started=!menu&&Session.Phase=="intro"&&File.Exists(savePath);
             var result=new JObject{["success"]=absent&&corrupt&&available&&supplied&&allHit&&polygon&&scaled&&settings&&modal&&protectedSave&&restored&&ended&&started,
-                ["no_save_continue_disabled"]=absent,["invalid_save_continue_disabled"]=corrupt,["valid_save_continue_enabled"]=available,["all_four_sign_hovers"]=allHit,["aligned_generated_hover_images"]=illustratedMenu.AlignedHoverCount,["original_letter_pixel_coverage"]=new JArray(illustratedMenu.LetterPixelCoverage),
+                ["no_save_continue_disabled"]=absent,["invalid_save_continue_disabled"]=corrupt,["valid_save_continue_enabled"]=available,["all_four_sign_hovers"]=allHit,["aligned_generated_hover_images"]=illustratedMenu.AlignedHoverCount,["original_letter_pixel_coverage"]=new JArray(illustratedMenu.LetterPixelCoverage),["new_game_generated_letter_alpha_pixels"]=illustratedMenu.NewGameLetterPixelCoverage,
                 ["polygon_excludes_empty_corner"]=polygon,["aspect_ratio_hit_mapping"]=scaled,["settings_opens"]=settings,["modal_blocks_sign_clicks"]=modal,
                 ["new_game_preserves_save_until_confirmation"]=protectedSave,["continue_restores_real_collection"]=restored,["finished_save_continue_disabled"]=ended,["new_game_starts_opening"]=started};
             File.WriteAllText(Path.Combine(directory,"menu.json"),result.ToString());Application.Quit((bool)result["success"]?0:20);

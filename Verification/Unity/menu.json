@@ -11,6 +11,7 @@
     1300,
     665
   ],
+  "new_game_generated_letter_alpha_pixels": 545739,
   "polygon_excludes_empty_corner": true,
   "aspect_ratio_hit_mapping": true,
   "settings_opens": true,
@@ -44,14 +45,6 @@
     "method": "Original source glyph support compared to rendered dark ink at every offset from -3 to +3 source pixels; maximum normalized correlation must be within one source pixel due to antialiasing and screenshot resampling",
     "signs": [
       {
-        "sign": "NEW GAME",
-        "best_rendered_offset_in_source_pixels": [
-          0,
-          0
-        ],
-        "source_letter_to_rendered_ink_correlation": 0.9348
-      },
-      {
         "sign": "CONTINUE",
         "best_rendered_offset_in_source_pixels": [
           0,
@@ -76,6 +69,44 @@
         "source_letter_to_rendered_ink_correlation": 0.8561
       }
     ],
-    "letter_source": "unchanged Title.png; independent original-canvas UV sampling"
+    "letter_source": "CONTINUE / SETTINGS / QUIT: unchanged Title.png; independent original-canvas UV sampling"
+  },
+  "new_game_letter_position_check": {
+    "success": true,
+    "comparison": "Native 1920x1080 screenshots, cream normal ink and black hover ink within the same slanted word region; allow antialiasing threshold differences",
+    "normal": {
+      "bbox": [
+        87,
+        155,
+        361,
+        229
+      ],
+      "centroid": [
+        222.99757187257188,
+        192.4721250971251
+      ],
+      "pixels": 10296
+    },
+    "hover": {
+      "bbox": [
+        87,
+        155,
+        361,
+        229
+      ],
+      "centroid": [
+        222.84398365068287,
+        192.49975077260493
+      ],
+      "pixels": 10031
+    },
+    "ink_overlap_iou": 0.9742618492618492,
+    "centroid_distance_native_pixels": 0.15605293925057936
+  },
+  "new_game_lettering_asset": {
+    "path": "Unity/Assets/Resources/Menu/NewGameLettering.png",
+    "sha256": "7ec399b0a8eb16cef9c97f544649a266b5bc65a3a18f839d1dd4337146f9465b",
+    "mode": "built-in image_gen.imagegen, transparent background",
+    "prompt": "SourceArt/Menu/new-game-lettering.md"
   }
 }

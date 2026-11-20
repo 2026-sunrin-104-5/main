@@ -15,14 +15,15 @@ namespace SilentAtoll
         };
         readonly Texture2D artwork;
         readonly Material blit;
-        // The generated image supplies wood only. Lettering is always sampled from the original title.
+        // Wood and lettering have independent transforms; normal and highlighted New Game share one sprite.
         static readonly Vector2[][] WoodRegions={
             new[]{new Vector2(55,142),new Vector2(333,121),new Vector2(335,176),new Vector2(60,195)},
             new[]{new Vector2(64,239),new Vector2(331,216),new Vector2(334,268),new Vector2(68,295)},
             new[]{new Vector2(70,339),new Vector2(332,310),new Vector2(335,371),new Vector2(75,391)},
             new[]{new Vector2(77,431),new Vector2(318,407),new Vector2(322,456),new Vector2(82,485)}
         };
-        readonly Texture2D wood,letters;
+        readonly Texture2D wood,letters,newGameLetters;
+        public int NewGameLetterPixelCoverage {get;private set;}
         readonly Texture2D[] disabled=new Texture2D[4];
         public int[] LetterPixelCoverage {get;private set;}
         readonly Material[] hoverBlits=new Material[4];
@@ -41,6 +42,18 @@ namespace SilentAtoll
             wood=Resources.Load<Texture2D>("Menu/AlignedHoverWood");
             if(wood==null)throw new InvalidOperationException("Generated hover wood image is missing");
             letters=MenuLettering.Extract(artwork,out var letterCoverage);LetterPixelCoverage=letterCoverage;
+            newGameLetters=Resources.Load<Texture2D>("Menu/NewGameLettering");
+            if(newGameLetters==null)throw new InvalidOperationException("New Game lettering image is missing");
+            // Find the generated sprite's real alpha bounds, excluding its transparent safe margin.
+            var pixels=newGameLetters.GetPixels32();int left=newGameLetters.width,top=newGameLetters.height,right=0,bottom=0;
+            for(int y=0;y<newGameLetters.height;y++)for(int x=0;x<newGameLetters.width;x++)
+            {
+                if(pixels[(newGameLetters.height-1-y)*newGameLetters.width+x].a<128)continue;
+                left=Mathf.Min(left,x);right=Mathf.Max(right,x+1);top=Mathf.Min(top,y);bottom=Mathf.Max(bottom,y+1);NewGameLetterPixelCoverage++;
+            }
+            if(NewGameLetterPixelCoverage<100)throw new InvalidOperationException("New Game lettering sprite has no usable alpha silhouette");
+            var letterMap=Homography(new[]{new Vector2(46,92),new Vector2(193,80),new Vector2(193,109),new Vector2(46,121)},
+                new[]{new Vector2((float)left/newGameLetters.width,(float)top/newGameLetters.height),new Vector2((float)right/newGameLetters.width,(float)top/newGameLetters.height),new Vector2((float)right/newGameLetters.width,(float)bottom/newGameLetters.height),new Vector2((float)left/newGameLetters.width,(float)bottom/newGameLetters.height)});
             for(int i=0;i<4;i++)
             {
                 Vector2 min=Boards[i][0],max=min;
@@ -61,6 +74,13 @@ namespace SilentAtoll
                 {
                     Vector2 from=Boards[i][edge],delta=Boards[i][(edge+1)%4]-from,normal=new Vector2(-delta.y,delta.x).normalized;
                     material.SetVector("_Edge"+edge,new Vector4(normal.x,normal.y,-Vector2.Dot(normal,from),0));
+                }
+                if(i==0)
+                {
+                    material.SetTexture("_CustomLetters",newGameLetters);material.SetFloat("_UseCustomLetters",1);
+                    material.SetVector("_LetterMapX",new Vector4(letterMap[0],letterMap[1],letterMap[2],0));
+                    material.SetVector("_LetterMapY",new Vector4(letterMap[3],letterMap[4],letterMap[5],0));
+                    material.SetVector("_LetterMapW",new Vector4(letterMap[6],letterMap[7],letterMap[8],0));
                 }
             }
         }
@@ -170,9 +190,10 @@ namespace SilentAtoll
             {
                 Rect box=bounds[i];Rect target=new Rect(image.x+box.x*image.width/1024,image.y+box.y*image.height/572,box.width*image.width/1024,box.height*image.height/572);
                 if(i==1&&!canContinue){DrawTexture(target,disabled[i],1);continue;}
-                if(Hovered==i)
+                if(Hovered==i||i==0)
                 {
                     Rect source=hoverBounds[i];Rect overlay=new Rect(image.x+source.x*image.width/1024,image.y+source.y*image.height/572,source.width*image.width/1024,source.height*image.height/572);
+                    hoverBlits[i].SetFloat("_NormalState",i==0&&Hovered!=0?1:0);
                     DrawTexture(overlay,wood,1,hoverBlits[i]);
                 }
             }

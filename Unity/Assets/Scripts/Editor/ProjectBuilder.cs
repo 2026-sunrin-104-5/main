@@ -17,6 +17,12 @@ public static class ProjectBuilder
     [MenuItem("Silent Atoll/Prepare project and scene")]
     public static void Prepare()
     {
+        const string newGameLettering="Assets/Resources/Menu/NewGameLettering.png";
+        AssetDatabase.ImportAsset(newGameLettering,ImportAssetOptions.ForceSynchronousImport);
+        var letteringImporter=(TextureImporter)AssetImporter.GetAtPath(newGameLettering);
+        if(letteringImporter==null)throw new Exception("New Game lettering image is missing");
+        letteringImporter.textureType=TextureImporterType.Default;letteringImporter.sRGBTexture=true;letteringImporter.alphaIsTransparency=true;letteringImporter.isReadable=true;
+        letteringImporter.mipmapEnabled=false;letteringImporter.wrapMode=TextureWrapMode.Clamp;letteringImporter.maxTextureSize=4096;letteringImporter.textureCompression=TextureImporterCompression.Uncompressed;letteringImporter.npotScale=TextureImporterNPOTScale.None;letteringImporter.SaveAndReimport();
         const string hoverWood="Assets/Resources/Menu/AlignedHoverWood.png";
         AssetDatabase.ImportAsset(hoverWood,ImportAssetOptions.ForceSynchronousImport);
         var hoverImporter=(TextureImporter)AssetImporter.GetAtPath(hoverWood);
