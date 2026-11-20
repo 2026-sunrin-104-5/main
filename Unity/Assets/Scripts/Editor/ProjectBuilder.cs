@@ -17,6 +17,14 @@ public static class ProjectBuilder
     [MenuItem("Silent Atoll/Prepare project and scene")]
     public static void Prepare()
     {
+        foreach(string sign in new[]{"HoverNewGame","HoverContinue","HoverSettings","HoverQuit"})
+        {
+            string path="Assets/Resources/Menu/"+sign+".png";AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            var signImporter=(TextureImporter)AssetImporter.GetAtPath(path);
+            if(signImporter==null)throw new Exception("Missing supplied hover sign "+sign);
+            signImporter.textureType=TextureImporterType.Default;signImporter.sRGBTexture=true;signImporter.alphaIsTransparency=true;
+            signImporter.mipmapEnabled=false;signImporter.maxTextureSize=1024;signImporter.textureCompression=TextureImporterCompression.Uncompressed;signImporter.npotScale=TextureImporterNPOTScale.None;signImporter.SaveAndReimport();
+        }
         const string title="Assets/Resources/Menu/Title.png";
         AssetDatabase.ImportAsset(title,ImportAssetOptions.ForceSynchronousImport);
         var titleImporter=(TextureImporter)AssetImporter.GetAtPath(title);

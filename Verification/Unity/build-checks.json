@@ -166,6 +166,7 @@
     "invalid_save_continue_disabled": true,
     "valid_save_continue_enabled": true,
     "all_four_sign_hovers": true,
+    "supplied_hover_images": 4,
     "polygon_excludes_empty_corner": true,
     "aspect_ratio_hit_mapping": true,
     "settings_opens": true,
@@ -184,9 +185,27 @@
         1.475,
         1.256
       ],
-      "comparison": "non-interactive artwork; resized to source and low-pass filtered by 3px to account for raster sampling",
+      "comparison": "non-interactive artwork in the stable NEW GAME hover frame; resized to source and low-pass filtered by 3px to account for raster sampling",
       "maximum_allowed_mean_channel_error": 4,
       "rendering": "sRGB texture with a dedicated linear blit; no duplicate legacy GUI gamma encoding"
+    },
+    "supplied_hover_assets": {
+      "HoverNewGame": {
+        "sha256": "4b096d5b8dedda0f34da3bdd2e81838315fc4697256b00129f0fa9cc8457c860",
+        "original_png_preserved": true
+      },
+      "HoverContinue": {
+        "sha256": "83fd53a8b830ccf2374baad29215cad3f6cb47ddb2b0d1cb8dbfb32b47aaecf8",
+        "original_png_preserved": true
+      },
+      "HoverSettings": {
+        "sha256": "2eb4b62dde59ca9be32ac87e2bd2897e4c5fbf76735c846008ba9911d8fc7025",
+        "original_png_preserved": true
+      },
+      "HoverQuit": {
+        "sha256": "b25a4cc5608f0436b37ddf24150caea9d5f6b6632a5eb9fb410d6b3689c017ae",
+        "original_png_preserved": true
+      }
     }
   }
 }
