@@ -17,19 +17,17 @@ public static class ProjectBuilder
     [MenuItem("Silent Atoll/Prepare project and scene")]
     public static void Prepare()
     {
-        foreach(string sign in new[]{"HoverNewGame","HoverContinue","HoverSettings","HoverQuit"})
-        {
-            string path="Assets/Resources/Menu/"+sign+".png";AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
-            var signImporter=(TextureImporter)AssetImporter.GetAtPath(path);
-            if(signImporter==null)throw new Exception("Missing supplied hover sign "+sign);
-            signImporter.textureType=TextureImporterType.Default;signImporter.sRGBTexture=true;signImporter.alphaIsTransparency=true;
-            signImporter.mipmapEnabled=false;signImporter.maxTextureSize=1024;signImporter.textureCompression=TextureImporterCompression.Uncompressed;signImporter.npotScale=TextureImporterNPOTScale.None;signImporter.SaveAndReimport();
-        }
+        const string hoverWood="Assets/Resources/Menu/AlignedHoverWood.png";
+        AssetDatabase.ImportAsset(hoverWood,ImportAssetOptions.ForceSynchronousImport);
+        var hoverImporter=(TextureImporter)AssetImporter.GetAtPath(hoverWood);
+        if(hoverImporter==null)throw new Exception("Generated hover wood image is missing");
+        hoverImporter.textureType=TextureImporterType.Default;hoverImporter.sRGBTexture=true;hoverImporter.mipmapEnabled=false;
+        hoverImporter.maxTextureSize=2048;hoverImporter.textureCompression=TextureImporterCompression.Uncompressed;hoverImporter.npotScale=TextureImporterNPOTScale.None;hoverImporter.SaveAndReimport();
         const string title="Assets/Resources/Menu/Title.png";
         AssetDatabase.ImportAsset(title,ImportAssetOptions.ForceSynchronousImport);
         var titleImporter=(TextureImporter)AssetImporter.GetAtPath(title);
         if(titleImporter==null)throw new Exception("The supplied title illustration is missing");
-        titleImporter.textureType=TextureImporterType.Default;titleImporter.sRGBTexture=true;titleImporter.mipmapEnabled=false;
+        titleImporter.textureType=TextureImporterType.Default;titleImporter.sRGBTexture=true;titleImporter.mipmapEnabled=false;titleImporter.isReadable=true;
         titleImporter.maxTextureSize=2048;titleImporter.textureCompression=TextureImporterCompression.Uncompressed;titleImporter.npotScale=TextureImporterNPOTScale.None;titleImporter.SaveAndReimport();
         var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
         importer.globalScale = 1;

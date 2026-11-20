@@ -166,7 +166,13 @@
     "invalid_save_continue_disabled": true,
     "valid_save_continue_enabled": true,
     "all_four_sign_hovers": true,
-    "supplied_hover_images": 4,
+    "aligned_generated_hover_images": 4,
+    "original_letter_pixel_coverage": [
+      1351,
+      1289,
+      1300,
+      665
+    ],
     "polygon_excludes_empty_corner": true,
     "aspect_ratio_hit_mapping": true,
     "settings_opens": true,
@@ -185,27 +191,54 @@
         1.475,
         1.256
       ],
-      "comparison": "non-interactive artwork in the stable NEW GAME hover frame; resized to source and low-pass filtered by 3px to account for raster sampling",
+      "comparison": "non-interactive artwork in stable NEW GAME hover frame; resized to source and low-pass filtered by 3px",
       "maximum_allowed_mean_channel_error": 4,
-      "rendering": "sRGB texture with a dedicated linear blit; no duplicate legacy GUI gamma encoding"
+      "rendering": "sRGB texture with dedicated linear blit; no duplicate legacy GUI gamma encoding"
     },
-    "supplied_hover_assets": {
-      "HoverNewGame": {
-        "sha256": "4b096d5b8dedda0f34da3bdd2e81838315fc4697256b00129f0fa9cc8457c860",
-        "original_png_preserved": true
-      },
-      "HoverContinue": {
-        "sha256": "83fd53a8b830ccf2374baad29215cad3f6cb47ddb2b0d1cb8dbfb32b47aaecf8",
-        "original_png_preserved": true
-      },
-      "HoverSettings": {
-        "sha256": "2eb4b62dde59ca9be32ac87e2bd2897e4c5fbf76735c846008ba9911d8fc7025",
-        "original_png_preserved": true
-      },
-      "HoverQuit": {
-        "sha256": "b25a4cc5608f0436b37ddf24150caea9d5f6b6632a5eb9fb410d6b3689c017ae",
-        "original_png_preserved": true
-      }
+    "generated_hover_wood_asset": {
+      "path": "Unity/Assets/Resources/Menu/AlignedHoverWood.png",
+      "sha256": "a0816d63a25bcfa1af98e1d9c03e2a0020165d64a82616612f2450afdafdc299",
+      "mode": "built-in image_gen.imagegen",
+      "prompt": "SourceArt/Menu/hover-generation.md"
+    },
+    "letter_position_check": {
+      "success": true,
+      "method": "Original source glyph support compared to rendered dark ink at every offset from -3 to +3 source pixels; maximum normalized correlation must be within one source pixel due to antialiasing and screenshot resampling",
+      "signs": [
+        {
+          "sign": "NEW GAME",
+          "best_rendered_offset_in_source_pixels": [
+            0,
+            0
+          ],
+          "source_letter_to_rendered_ink_correlation": 0.9348
+        },
+        {
+          "sign": "CONTINUE",
+          "best_rendered_offset_in_source_pixels": [
+            0,
+            0
+          ],
+          "source_letter_to_rendered_ink_correlation": 0.9001
+        },
+        {
+          "sign": "SETTINGS",
+          "best_rendered_offset_in_source_pixels": [
+            0,
+            0
+          ],
+          "source_letter_to_rendered_ink_correlation": 0.796
+        },
+        {
+          "sign": "QUIT",
+          "best_rendered_offset_in_source_pixels": [
+            0,
+            1
+          ],
+          "source_letter_to_rendered_ink_correlation": 0.8561
+        }
+      ],
+      "letter_source": "unchanged Title.png; independent original-canvas UV sampling"
     }
   }
 }

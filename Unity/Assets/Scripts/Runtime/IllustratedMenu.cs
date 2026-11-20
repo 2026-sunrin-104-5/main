@@ -15,17 +15,19 @@ namespace SilentAtoll
         };
         readonly Texture2D artwork;
         readonly Material blit;
-        static readonly string[] HoverNames={"HoverNewGame","HoverContinue","HoverSettings","HoverQuit"};
-        static readonly Vector2[][] SourceBoards={
-            new[]{new Vector2(44,81),new Vector2(645,44),new Vector2(650,185),new Vector2(56,214)},
-            new[]{new Vector2(28,85),new Vector2(618,47),new Vector2(622,183),new Vector2(41,217)},
-            new[]{new Vector2(30,71),new Vector2(633,38),new Vector2(638,183),new Vector2(43,211)},
-            new[]{new Vector2(54,58),new Vector2(642,25),new Vector2(646,164),new Vector2(69,196)}
+        // The generated image supplies wood only. Lettering is always sampled from the original title.
+        static readonly Vector2[][] WoodRegions={
+            new[]{new Vector2(55,142),new Vector2(333,121),new Vector2(335,176),new Vector2(60,195)},
+            new[]{new Vector2(64,239),new Vector2(331,216),new Vector2(334,268),new Vector2(68,295)},
+            new[]{new Vector2(70,339),new Vector2(332,310),new Vector2(335,371),new Vector2(75,391)},
+            new[]{new Vector2(77,431),new Vector2(318,407),new Vector2(322,456),new Vector2(82,485)}
         };
-        readonly Texture2D[] highlights=new Texture2D[4],disabled=new Texture2D[4];
+        readonly Texture2D wood,letters;
+        readonly Texture2D[] disabled=new Texture2D[4];
+        public int[] LetterPixelCoverage {get;private set;}
         readonly Material[] hoverBlits=new Material[4];
         readonly Rect[] hoverBounds=new Rect[4];
-        public int SuppliedHoverCount {get;private set;}
+        public int AlignedHoverCount {get;private set;}
         readonly Rect[] bounds=new Rect[4];
         int pressed=-1,keyboard=-1;
         bool keyboardMode;
@@ -36,27 +38,30 @@ namespace SilentAtoll
             artwork=Resources.Load<Texture2D>("Menu/Title");
             if(artwork==null)throw new InvalidOperationException("The title illustration is missing");
             blit=new Material(Resources.Load<Shader>("Menu/TitleBlit"));
+            wood=Resources.Load<Texture2D>("Menu/AlignedHoverWood");
+            if(wood==null)throw new InvalidOperationException("Generated hover wood image is missing");
+            letters=MenuLettering.Extract(artwork,out var letterCoverage);LetterPixelCoverage=letterCoverage;
             for(int i=0;i<4;i++)
             {
                 Vector2 min=Boards[i][0],max=min;
                 foreach(var p in Boards[i]){min=Vector2.Min(min,p);max=Vector2.Max(max,p);}
                 bounds[i]=Rect.MinMaxRect(min.x-5,min.y-5,max.x+5,max.y+5);
                 disabled[i]=DisabledMask(i);
-                highlights[i]=Resources.Load<Texture2D>("Menu/"+HoverNames[i]);
-                if(highlights[i]==null)throw new InvalidOperationException("Missing supplied sign: "+HoverNames[i]);
-                SuppliedHoverCount++;
-                var forward=Homography(SourceBoards[i],Boards[i]);
-                var inverse=Homography(Boards[i],SourceBoards[i]);
-                Vector2 a=Project(forward,Vector2.zero),b=a;
-                foreach(var corner in new[]{Vector2.zero,new Vector2(highlights[i].width,0),new Vector2(highlights[i].width,highlights[i].height),new Vector2(0,highlights[i].height)})
-                {var v=Project(forward,corner);a=Vector2.Min(a,v);b=Vector2.Max(b,v);}
-                hoverBounds[i]=Rect.MinMaxRect(a.x,a.y,b.x,b.y);
-                var material=hoverBlits[i]=new Material(Resources.Load<Shader>("Menu/HoverBlit"));
-                material.SetVector("_TargetRect",new Vector4(a.x,a.y,b.x-a.x,b.y-a.y));
-                material.SetVector("_SourceSize",new Vector4(highlights[i].width,highlights[i].height,0,0));
+                AlignedHoverCount++;
+                var inverse=Homography(Boards[i],WoodRegions[i]);
+                hoverBounds[i]=Rect.MinMaxRect(min.x,min.y,max.x,max.y);
+                var material=hoverBlits[i]=new Material(Resources.Load<Shader>("Menu/AlignedHoverBlit"));
+                material.SetTexture("_LetterMask",letters);
+                material.SetVector("_TargetRect",new Vector4(min.x,min.y,max.x-min.x,max.y-min.y));
+                material.SetVector("_SourceSize",new Vector4(wood.width,wood.height,0,0));
                 material.SetVector("_MapX",new Vector4(inverse[0],inverse[1],inverse[2],0));
                 material.SetVector("_MapY",new Vector4(inverse[3],inverse[4],inverse[5],0));
                 material.SetVector("_MapW",new Vector4(inverse[6],inverse[7],inverse[8],0));
+                for(int edge=0;edge<4;edge++)
+                {
+                    Vector2 from=Boards[i][edge],delta=Boards[i][(edge+1)%4]-from,normal=new Vector2(-delta.y,delta.x).normalized;
+                    material.SetVector("_Edge"+edge,new Vector4(normal.x,normal.y,-Vector2.Dot(normal,from),0));
+                }
             }
         }
         public static Rect ImageRect(Rect viewport)
@@ -102,11 +107,6 @@ namespace SilentAtoll
                 for(int r=0;r<8;r++)if(r!=c){double amount=rows[r,c];for(int j=c;j<9;j++)rows[r,j]-=amount*rows[c,j];}
             }
             var result=new float[9];for(int i=0;i<8;i++)result[i]=(float)rows[i,8];result[8]=1;return result;
-        }
-        static Vector2 Project(float[] h,Vector2 point)
-        {
-            float w=h[6]*point.x+h[7]*point.y+h[8];
-            return new Vector2((h[0]*point.x+h[1]*point.y+h[2])/w,(h[3]*point.x+h[4]*point.y+h[5])/w);
         }
         Texture2D DisabledMask(int board)
         {
@@ -173,7 +173,7 @@ namespace SilentAtoll
                 if(Hovered==i)
                 {
                     Rect source=hoverBounds[i];Rect overlay=new Rect(image.x+source.x*image.width/1024,image.y+source.y*image.height/572,source.width*image.width/1024,source.height*image.height/572);
-                    DrawTexture(overlay,highlights[i],1,hoverBlits[i]);
+                    DrawTexture(overlay,wood,1,hoverBlits[i]);
                 }
             }
             return action;
@@ -185,6 +185,6 @@ namespace SilentAtoll
             GUI.matrix=Matrix4x4.identity;var pass=material??blit;pass.SetFloat("_Opacity",alpha);
             Graphics.DrawTexture(Rect.MinMaxRect(min.x,min.y,max.x,max.y),texture,pass);GUI.matrix=matrix;
         }
-        public void Dispose(){UnityEngine.Object.Destroy(blit);foreach(var material in hoverBlits)UnityEngine.Object.Destroy(material);foreach(var texture in disabled)UnityEngine.Object.Destroy(texture);}
+        public void Dispose(){UnityEngine.Object.Destroy(blit);UnityEngine.Object.Destroy(letters);foreach(var material in hoverBlits)UnityEngine.Object.Destroy(material);foreach(var texture in disabled)UnityEngine.Object.Destroy(texture);}
     }
 }

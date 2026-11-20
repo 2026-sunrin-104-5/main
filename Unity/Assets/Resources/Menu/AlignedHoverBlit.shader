@@ -1,0 +1,39 @@
+Shader "SilentAtoll/AlignedWoodAndOriginalLettering"
+{
+    Properties { _MainTex ("Generated wood",2D)="white" {} _LetterMask ("Original lettering",2D)="black" {} _Opacity ("Opacity",Float)=1 }
+    SubShader
+    {
+        Tags { "Queue"="Overlay" }
+        Cull Off ZWrite Off ZTest Always
+        Blend SrcAlpha OneMinusSrcAlpha
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            sampler2D _MainTex,_LetterMask;
+            float _Opacity;
+            float4 _TargetRect,_SourceSize,_MapX,_MapY,_MapW,_Edge0,_Edge1,_Edge2,_Edge3;
+            struct Input {float4 vertex:POSITION;float2 uv:TEXCOORD0;};
+            struct Output {float4 vertex:SV_POSITION;float2 uv:TEXCOORD0;};
+            Output vert(Input v){Output o;o.vertex=UnityObjectToClipPos(v.vertex);o.uv=v.uv;return o;}
+            float4 frag(Output i):SV_Target
+            {
+                float3 p=float3(_TargetRect.xy+float2(i.uv.x,1-i.uv.y)*_TargetRect.zw,1);
+                float edge=min(min(dot(_Edge0.xyz,p),dot(_Edge1.xyz,p)),min(dot(_Edge2.xyz,p),dot(_Edge3.xyz,p)));
+                clip(edge);
+                float w=dot(_MapW.xyz,p);
+                float2 source=float2(dot(_MapX.xyz,p),dot(_MapY.xyz,p))/w/_SourceSize.xy;
+                float4 wood=tex2D(_MainTex,float2(source.x,1-source.y));
+                // This UV never uses the wood transform: the lettering remains on the original title canvas.
+                float2 originalUV=float2(p.x/1024,1-p.y/572);
+                float letters=tex2D(_LetterMask,originalUV).a;
+                wood.rgb=lerp(wood.rgb,float3(.002,.003,.002),letters);
+                wood.a=smoothstep(.5,2,edge)*_Opacity;
+                return wood;
+            }
+            ENDCG
+        }
+    }
+}
