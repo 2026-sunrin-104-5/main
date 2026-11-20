@@ -14,7 +14,10 @@ namespace SilentAtoll
         public SurvivalSession Session { get; private set; }
         Catalog data;
         Font font;
-        bool menu = true, overwrite, canContinue;
+        bool menu = true, overwrite, canContinue, settingsOpen;
+        IllustratedMenu illustratedMenu;
+        Texture2D menuTrack;
+        float menuRefresh;
         string error = "", outcome = "", tab = "camp", person = "Eden", location = "grocery_store", notice = "";
         JObject selected = new JObject();
         float saveElapsed, uiScale;
@@ -40,15 +43,18 @@ namespace SilentAtoll
         void Awake()
         {
             var preview = GameObject.Find("Aircraft editor preview"); if (preview != null) preview.SetActive(false);
-            Application.targetFrameRate = 60; Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
-            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough") || Environment.GetCommandLineArgs().Contains("-qa-opening") || Environment.GetCommandLineArgs().Contains("-qa-escape") || Environment.GetCommandLineArgs().Contains("-qa-flight");
+            Application.targetFrameRate = 60; Screen.SetResolution(1920, 1080, PlayerPrefs.GetInt("atoll.fullscreen",0)==1?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed);
+            AudioListener.volume=PlayerPrefs.GetFloat("atoll.volume",1);
+            qaMode = Environment.GetCommandLineArgs().Contains("-qa-playthrough") || Environment.GetCommandLineArgs().Contains("-qa-opening") || Environment.GetCommandLineArgs().Contains("-qa-escape") || Environment.GetCommandLineArgs().Contains("-qa-flight") || Environment.GetCommandLineArgs().Contains("-qa-menu");
             Application.runInBackground = qaMode;
             font = Resources.Load<Font>("Fonts/NotoSansKR"); data = new Catalog();
             savePath = Path.Combine(Argument("-save-dir", Application.persistentDataPath), "unity-slot-v2.json");
-            buttonTexture = Solid(Ink); hoverTexture = Solid(Gold);
+            buttonTexture = Solid(Ink); hoverTexture = Solid(Gold);menuTrack=Solid(new Color(.32f,.25f,.15f));
+            illustratedMenu=new IllustratedMenu();
             landingCut = gameObject.AddComponent<LandingCut>();
             world.Build(data); RefreshContinue();
-            if (Environment.GetCommandLineArgs().Contains("-qa-opening")) StartCoroutine(OpeningPlaythrough());
+            if (Environment.GetCommandLineArgs().Contains("-qa-menu")) StartCoroutine(MenuPlaythrough());
+            else if (Environment.GetCommandLineArgs().Contains("-qa-opening")) StartCoroutine(OpeningPlaythrough());
             else if (Environment.GetCommandLineArgs().Contains("-qa-escape")) StartCoroutine(EscapePlaythrough());
             else if (Environment.GetCommandLineArgs().Contains("-qa-flight")) StartCoroutine(FlightPlaythrough());
             else if (Environment.GetCommandLineArgs().Contains("-qa-playthrough")) StartCoroutine(Playthrough());
@@ -64,7 +70,7 @@ namespace SilentAtoll
         public void StartNew(uint seed = 0)
         {
             Session = new SurvivalSession(data, seed == 0 ? unchecked((uint)DateTime.UtcNow.Ticks) : seed);
-            menu = false; inventoryOpen = false; islandView = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
+            menu = false; settingsOpen=false; inventoryOpen = false; islandView = false; overwrite = false; outcome = ""; selected.RemoveAll(); tab = "camp";
             world.PlacePlayer(Session.Position); Save(); RefreshSupplies();
             world.Exit.SetOpen(false,true);
         }
@@ -137,7 +143,13 @@ namespace SilentAtoll
             world.MapView = !menu && phase == "camp" && islandView;
             world.Show(phase, menu);
             world.UpdateCamera(phase, menu, Session == null ? 0 : (float)Session.State["remaining"], Session?.Flight);
-            if (Input.GetKeyDown(KeyCode.F11)) Screen.fullScreen = !Screen.fullScreen;
+            if (Input.GetKeyDown(KeyCode.F11)){Screen.fullScreen=!Screen.fullScreen;PlayerPrefs.SetInt("atoll.fullscreen",Screen.fullScreen?1:0);PlayerPrefs.Save();}
+            if(menu)
+            {
+                menuRefresh+=Time.unscaledDeltaTime;
+                if(menuRefresh>1){RefreshContinue();menuRefresh=0;}
+                if(Input.GetKeyDown(KeyCode.Escape)){settingsOpen=false;overwrite=false;}
+            }
             if (menu || error.Length > 0 || Session == null) return;
             if (Input.GetKeyDown(KeyCode.Escape) && phase == "collect" && inventoryOpen) { inventoryOpen = false; return; }
             if (Input.GetKeyDown(KeyCode.Escape) && islandView) { islandView = false; return; }
@@ -194,7 +206,11 @@ namespace SilentAtoll
             if (hideInterface) return;
             uiScale = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f); offset = new Vector2((Screen.width - 1920 * uiScale) / 2, (Screen.height - 1080 * uiScale) / 2);
             GUI.matrix = Matrix4x4.TRS(offset, Quaternion.identity, Vector3.one * uiScale);
-            if (menu) DrawMenu();
+            if(menu)
+            {
+                Matrix4x4 matrix=GUI.matrix;GUI.matrix=Matrix4x4.identity;
+                GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.blackTexture);GUI.matrix=matrix;DrawMenu();
+            }
             else if (Session != null)
             {
                 bool previous = GUI.enabled;
@@ -220,25 +236,56 @@ namespace SilentAtoll
                 var saved = error; error = ""; if (!Button(1050, 650, 310, "확인")) error = saved;
             }
         }
+        void MenuAction(IllustratedMenu.Action action)
+        {
+            if(action==IllustratedMenu.Action.NewGame)
+            {if(File.Exists(savePath))overwrite=true;else Execute(()=>StartNew());}
+            else if(action==IllustratedMenu.Action.Continue)
+            {
+                RefreshContinue();
+                if(canContinue)Execute(Continue);
+            }
+            else if(action==IllustratedMenu.Action.Settings)settingsOpen=true;
+            else if(action==IllustratedMenu.Action.Quit)Application.Quit();
+        }
+        void MenuPanel(float x,float y,float width,float height)
+        {
+            Box(x-2,y-2,width+4,height+4,new Color(.65f,.48f,.22f,.8f));
+            Box(x,y,width,height,new Color(.075f,.055f,.032f,.97f));
+        }
         void DrawMenu()
         {
-            Box(0, 0, 760, 1080, new Color(.035f, .1f, .13f, .92f));
-            Text(90, 100, 650, 245, "SILENT\nATOLL", 76, Paper, true);
-            Text(95, 330, 540, 120, "모든 표류에는,\n살아남을 이유가 있다.", 32, Gold);
-            if (Button(95, 520, 520, "새로운 표류")) { if (File.Exists(savePath)) overwrite = true; else Execute(() => StartNew()); }
-            if (Button(95, 610, 520, "이어하기", canContinue)) Execute(Continue);
-            if (Button(95, 700, 520, "게임 종료")) Application.Quit();
-            Text(95, 855, 550, 120, "비행기에서 물자를 챙기고\n낙하산으로 탈출해 섬에서 살아남으세요.", 25, Paper);
-            Text(95, 1000, 550, 50, "1920 × 1080  /  F11 전체 화면", 20, new Color(.6f, .7f, .7f));
-            Text(800, 1010, 1050, 50, "Tropical Island · nathanferguson · CC BY 3.0 · Blend Swap #58925", 18, Paper);
-            if (notice.Length > 0) Text(800, 930, 1000, 100, notice, 24, Paper);
-            if (overwrite)
+            var action=illustratedMenu.Draw(new Rect(0,0,1920,1080),canContinue,overwrite||settingsOpen||error.Length>0);
+            MenuAction(action);
+            if(settingsOpen)
             {
-                Box(660, 330, 1080, 400, Paper); Text(710, 380, 980, 110, "기존 표류 기록을 교체할까요?", 42, Ink, true);
-                Text(710, 490, 980, 90, "새 게임을 시작하면 현재 슬롯이 새 기록으로 바뀝니다.", 28);
-                if (Button(710, 610, 430, "돌아가기")) overwrite = false;
-                if (Button(1200, 610, 430, "새로 시작")) Execute(() => StartNew());
+                Box(0,0,1920,1080,new Color(0,0,0,.48f));MenuPanel(655,255,850,570);
+                Text(715,300,700,80,"설정",42,Paper,true);
+                Text(715,420,420,55,"전체 음량",28,Paper);
+                Text(1320,420,120,55,Mathf.RoundToInt(AudioListener.volume*100)+"%",26,Gold);
+                var track=new GUIStyle(GUI.skin.horizontalSlider){fixedHeight=6};track.normal.background=menuTrack;
+                var thumb=new GUIStyle(GUI.skin.horizontalSliderThumb){fixedWidth=18,fixedHeight=24};thumb.normal.background=hoverTexture;thumb.hover.background=hoverTexture;thumb.active.background=hoverTexture;
+                float volume=GUI.HorizontalSlider(new Rect(720,488,700,32),AudioListener.volume,0,1,track,thumb);
+                if(!Mathf.Approximately(volume,AudioListener.volume)){AudioListener.volume=volume;PlayerPrefs.SetFloat("atoll.volume",volume);PlayerPrefs.Save();}
+                if(Button(715,560,700,Screen.fullScreen?"전체 화면: 켜짐":"전체 화면: 꺼짐"))
+                {Screen.fullScreen=!Screen.fullScreen;PlayerPrefs.SetInt("atoll.fullscreen",Screen.fullScreen?1:0);PlayerPrefs.Save();}
+                if(Button(715,695,700,"돌아가기"))settingsOpen=false;
             }
+            if(overwrite)
+            {
+                Box(0,0,1920,1080,new Color(0,0,0,.48f));MenuPanel(545,345,1090,365);
+                Text(605,385,960,75,"기존 표류 기록을 교체할까요?",38,Paper,true);
+                Text(605,482,960,65,"새 게임을 시작하면 현재 슬롯이 새 기록으로 바뀝니다.",26,Paper);
+                if(Button(605,595,430,"돌아가기"))overwrite=false;
+                if(Button(1085,595,490,"새로 시작"))Execute(()=>StartNew());
+            }
+            if(notice.Length>0&&!settingsOpen&&!overwrite)
+                HudText(new Rect(530,1025,1280,35),notice,18,TextAnchor.MiddleRight,new Color(1,.9f,.70f,.8f));
+        }
+        void OnDestroy()
+        {
+            illustratedMenu?.Dispose();
+            foreach(var texture in new[]{buttonTexture,hoverTexture,menuTrack})if(texture!=null)Destroy(texture);
         }
         void DrawCinematic()
         {
@@ -461,6 +508,56 @@ namespace SilentAtoll
             int before = Session.BagCount; Execute(Interact);
             if (Session.BagCount != before + 1 || world.Supplies[index].activeSelf || !Session.HasPicked(key))
             { error = "Physical pickup did not remove exactly the targeted unit " + key; Application.Quit(14); yield break; }
+        }
+        IEnumerator MenuPlaythrough()
+        {
+            string directory=Argument("-qa-dir",Path.Combine(Application.persistentDataPath,"MenuQA"));Directory.CreateDirectory(directory);
+            if(!Environment.GetCommandLineArgs().Contains("-save-dir")){Debug.LogError("Menu QA requires an isolated -save-dir");Application.Quit(20);yield break;}
+            var viewport=new Rect(0,0,1920,1080);var image=IllustratedMenu.ImageRect(viewport);
+            // The same polygon input handler is used by live mouse events and this native-player check.
+            IllustratedMenu.Action Click(int board)
+            {
+                Vector2 point=IllustratedMenu.Center(board,image);
+                illustratedMenu.ReviewPointer=point;
+                illustratedMenu.Handle(new Event{type=EventType.MouseDown,button=0,mousePosition=point},viewport,canContinue,overwrite||settingsOpen);
+                return illustratedMenu.Handle(new Event{type=EventType.MouseUp,button=0,mousePosition=point},viewport,canContinue,overwrite||settingsOpen);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(savePath));
+            if(File.Exists(savePath))File.Delete(savePath);RefreshContinue();yield return null;
+            illustratedMenu.ReviewPointer=new Vector2(1100,1000);yield return new WaitForSeconds(.15f);yield return Capture(directory,"01-no-save");
+            bool absent=!canContinue&&Click(1)==IllustratedMenu.Action.None;
+            File.WriteAllText(savePath,"{incomplete");RefreshContinue();bool corrupt=!canContinue&&Click(1)==IllustratedMenu.Action.None;
+            File.Delete(savePath);notice="";
+            var previous=new SurvivalSession(data,734);previous.NextScene();previous.PickupUnit("water_a:0");previous.Save(savePath);RefreshContinue();
+            bool available=canContinue;
+            bool allHit=true;
+            for(int n=0;n<4;n++)
+            {
+                illustratedMenu.ReviewPointer=IllustratedMenu.Center(n,image);yield return new WaitForSeconds(.18f);
+                yield return Capture(directory,"02-hover-"+n);allHit&=illustratedMenu.Hovered==n;
+            }
+            bool polygon=IllustratedMenu.Hit(new Vector2(20,70)*(image.width/1024)+image.position,image)==-1;
+            bool scaled=true;
+            foreach(var view in new[]{new Rect(0,0,1280,720),new Rect(0,0,3440,1440),new Rect(0,0,1280,1024)})
+                for(int n=0;n<4;n++){var rect=IllustratedMenu.ImageRect(view);scaled&=IllustratedMenu.Hit(IllustratedMenu.Center(n,rect),rect)==n;}
+            MenuAction(Click(2));bool settings=settingsOpen;yield return null;yield return Capture(directory,"03-settings");
+            bool modal=Click(0)==IllustratedMenu.Action.None;settingsOpen=false;
+            MenuAction(Click(0));bool protectedSave=overwrite&&File.ReadAllText(savePath)==previous.State.ToString();
+            yield return null;yield return Capture(directory,"04-overwrite-protection");overwrite=false;
+            MenuAction(Click(1));bool restored=!menu&&Session.Phase=="collect"&&Session.HasPicked("water_a:0")&&Session.BagCount==1;
+            yield return null;yield return Capture(directory,"05-continued-collection");
+            menu=true;Session=null;
+            foreach(var person in previous.People)person["health"]=0;
+            previous.State["phase"]="crash";previous.State["remaining"]=0;previous.State["status"]="game_over";
+            foreach(var person in previous.People)person["status"]="dead";
+            previous.Save(savePath);RefreshContinue();bool ended=!canContinue&&Click(1)==IllustratedMenu.Action.None;
+            File.Delete(savePath);RefreshContinue();
+            illustratedMenu.ReviewPointer=IllustratedMenu.Center(0,image);MenuAction(Click(0));bool started=!menu&&Session.Phase=="intro"&&File.Exists(savePath);
+            var result=new JObject{["success"]=absent&&corrupt&&available&&allHit&&polygon&&scaled&&settings&&modal&&protectedSave&&restored&&ended&&started,
+                ["no_save_continue_disabled"]=absent,["invalid_save_continue_disabled"]=corrupt,["valid_save_continue_enabled"]=available,["all_four_sign_hovers"]=allHit,
+                ["polygon_excludes_empty_corner"]=polygon,["aspect_ratio_hit_mapping"]=scaled,["settings_opens"]=settings,["modal_blocks_sign_clicks"]=modal,
+                ["new_game_preserves_save_until_confirmation"]=protectedSave,["continue_restores_real_collection"]=restored,["finished_save_continue_disabled"]=ended,["new_game_starts_opening"]=started};
+            File.WriteAllText(Path.Combine(directory,"menu.json"),result.ToString());Application.Quit((bool)result["success"]?0:20);
         }
         IEnumerator OpeningPlaythrough()
         {

@@ -17,6 +17,12 @@ public static class ProjectBuilder
     [MenuItem("Silent Atoll/Prepare project and scene")]
     public static void Prepare()
     {
+        const string title="Assets/Resources/Menu/Title.png";
+        AssetDatabase.ImportAsset(title,ImportAssetOptions.ForceSynchronousImport);
+        var titleImporter=(TextureImporter)AssetImporter.GetAtPath(title);
+        if(titleImporter==null)throw new Exception("The supplied title illustration is missing");
+        titleImporter.textureType=TextureImporterType.Default;titleImporter.sRGBTexture=true;titleImporter.mipmapEnabled=false;
+        titleImporter.maxTextureSize=2048;titleImporter.textureCompression=TextureImporterCompression.Uncompressed;titleImporter.npotScale=TextureImporterNPOTScale.None;titleImporter.SaveAndReimport();
         var importer = (ModelImporter)AssetImporter.GetAtPath(Model);
         importer.globalScale = 1;
         importer.useFileScale = true;

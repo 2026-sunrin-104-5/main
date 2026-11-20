@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "no_save_continue_disabled": true,
+  "invalid_save_continue_disabled": true,
+  "valid_save_continue_enabled": true,
+  "all_four_sign_hovers": true,
+  "polygon_excludes_empty_corner": true,
+  "aspect_ratio_hit_mapping": true,
+  "settings_opens": true,
+  "modal_blocks_sign_clicks": true,
+  "new_game_preserves_save_until_confirmation": true,
+  "continue_restores_real_collection": true,
+  "finished_save_continue_disabled": true,
+  "new_game_starts_opening": true,
+  "native_player_exit_code": 0,
+  "color_check": {
+    "success": true,
+    "original_asset_sha256": "b29f588469b44a12fd61e49310cb5f368e3c0b1bdbfa0c2c2f328d134303f464",
+    "source_preserved_byte_for_byte": true,
+    "mean_absolute_rgb_error_255": [
+      1.613,
+      1.475,
+      1.256
+    ],
+    "comparison": "non-interactive artwork; resized to source and low-pass filtered by 3px to account for raster sampling",
+    "maximum_allowed_mean_channel_error": 4,
+    "rendering": "sRGB texture with a dedicated linear blit; no duplicate legacy GUI gamma encoding"
+  }
+}
