@@ -1,3 +1,9 @@
+# Copyright (c) 2026 Junsung Lee (GitHub: aodjo). All Rights Reserved.
+# SPDX-License-Identifier: LicenseRef-Junsung-Lee-Proprietary
+# Prior written authorization is required for use, copying, modification,
+# distribution, sublicensing, or reuse, including academic submissions.
+# Subject to applicable law. See LICENSE and COPYRIGHT.md.
+
 """원본 이미지 좌표계에서 그리는 화면과 입력 영역."""
 
 from dataclasses import dataclass

@@ -1,3 +1,9 @@
+# Copyright (c) 2026 Junsung Lee (GitHub: aodjo). All Rights Reserved.
+# SPDX-License-Identifier: LicenseRef-Junsung-Lee-Proprietary
+# Prior written authorization is required for use, copying, modification,
+# distribution, sublicensing, or reuse, including academic submissions.
+# Subject to applicable law. See LICENSE and COPYRIGHT.md.
+
 """Public content and save APIs, retaining the original storage import paths."""
 
 from ..errors import DataError

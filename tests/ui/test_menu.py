@@ -1,3 +1,9 @@
+# Copyright (c) 2026 Junsung Lee (GitHub: aodjo). All Rights Reserved.
+# SPDX-License-Identifier: LicenseRef-Junsung-Lee-Proprietary
+# Prior written authorization is required for use, copying, modification,
+# distribution, sublicensing, or reuse, including academic submissions.
+# Subject to applicable law. See LICENSE and COPYRIGHT.md.
+
 """SDL 더미 드라이버로 입력·저장·좌표 변환을 확인한다."""
 
 import os

@@ -1,3 +1,9 @@
+# Copyright (c) 2026 Junsung Lee (GitHub: aodjo). All Rights Reserved.
+# SPDX-License-Identifier: LicenseRef-Junsung-Lee-Proprietary
+# Prior written authorization is required for use, copying, modification,
+# distribution, sublicensing, or reuse, including academic submissions.
+# Subject to applicable law. See LICENSE and COPYRIGHT.md.
+
 """Exercise real JSONC rules, atomic actions, queued events, and engine persistence."""
 
 import random
